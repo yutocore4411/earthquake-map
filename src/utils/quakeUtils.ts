@@ -1521,18 +1521,27 @@ export function normalizeWolfxEEW(w: Record<string, any> | null | undefined): Qu
             String(a.Code || a.code || a.areaCode || "").trim() ||
             resolveJmaAreaCode(name) ||
             undefined;
-          const s1 = scaleValue(a.Shindo1 || a.scaleFrom);
-          const s2Raw = a.Shindo2 ?? a.scaleTo;
-          const s2 =
-            s2Raw === "over" || s2Raw === "程度以上" || s2Raw === 99
-              ? s1
-              : scaleValue(s2Raw);
+          // Wolfx WarnArea: Shindo1 is the UPPER bound and Shindo2 is the
+          // LOWER bound of the official predicted-intensity range.
+          // (Internal scaleFrom/scaleTo are lower/upper respectively.)
+          const upperRaw = a.Shindo1 ?? a.scaleTo;
+          const upper =
+            upperRaw === "over" || upperRaw === "程度以上" || upperRaw === 99
+              ? null
+              : scaleValue(upperRaw);
+          const lowerRaw = a.Shindo2 ?? a.scaleFrom;
+          const lower =
+            lowerRaw === "over" || lowerRaw === "程度以上" || lowerRaw === 99
+              ? null
+              : scaleValue(lowerRaw);
+          const scaleTo = upper ?? lower ?? maxScale;
+          const scaleFrom = lower ?? upper ?? maxScale;
           return {
             code: areaCode,
             areaCode,
             name,
-            scaleTo: s2 ?? s1 ?? maxScale,
-            scaleFrom: s1 ?? maxScale,
+            scaleTo,
+            scaleFrom,
           };
         })
         .filter((a) => a.name)
