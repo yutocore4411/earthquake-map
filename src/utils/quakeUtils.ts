@@ -779,6 +779,135 @@ export function extractEewWarningAreas(
   return results;
 }
 
+/**
+ * 訓練・再生専用の予測震度区域を生成する。
+ *
+ * 配布版の実EEWでは公式予想区域のみを表示し、自前計算の地点予測は行わない。
+ * 一方、訓練・再生では公式区域だけだとアイコンが少なく、減衰式の生値も
+ * 震源近傍で系統的に低く出る（例: 熊本 M7.1・深さ10km で生値は計測震度
+ * 約5.8＝6弱止まりだが、実際の最終報最大予測震度は7）。
+ * そのため訓練時に限り、減衰式の分布形状を保ったまま、最大区域が
+ * シナリオの最大予測震度（capScale）に一致するよう計測震度を校正し、
+ * 細分区域単位で補完する。公式区域がある場合は公式値を下回らない。
+ */
+export function buildTrainingEewAreas(
+  hypo: QuakeHypocenter | null | undefined,
+  capScale: number | null | undefined,
+  officialAreas?: Array<{
+    code?: string;
+    areaCode?: string;
+    name?: string;
+    pref?: string;
+    scaleFrom?: number | string | null;
+    scaleTo?: number | string | null;
+  }> | null,
+  options?: { stationList?: StationEntry[] }
+): EewWarningAreaPrediction[] {
+  const cap = concreteScaleValue(capScale);
+  const official = new Map<string, EewWarningAreaPrediction>();
+  for (const a of officialAreas || []) {
+    const code = String(a.areaCode || a.code || "").trim();
+    const sc = concreteScaleValue(
+      a.scaleTo === 99 || (a.scaleTo as unknown) === "over" ? a.scaleFrom : a.scaleTo ?? a.scaleFrom
+    );
+    if (!code || sc === null) continue;
+    const prev = official.get(code);
+    if (!prev || sc > prev.scaleTo) {
+      official.set(code, {
+        code,
+        areaCode: code,
+        name: a.name || prev?.name || code,
+        pref: a.pref || prev?.pref || "",
+        scaleFrom: concreteScaleValue(a.scaleFrom) ?? sc,
+        scaleTo: sc,
+        instrumentalIntensity: scaleToMinInstrumentalIntensity(sc) ?? 0,
+      });
+    }
+  }
+
+  const calcHypo = resolveEewIntensityHypo(hypo, cap, false);
+  if (!calcHypo || cap === null) {
+    return [...official.values()].sort((a, b) => b.scaleTo - a.scaleTo);
+  }
+
+  const stationsByArea = new Map<string, StationEntry[]>();
+  if (options?.stationList?.length) {
+    for (const st of options.stationList) {
+      if (!st.areaCode) continue;
+      let list = stationsByArea.get(st.areaCode);
+      if (!list) {
+        list = [];
+        stationsByArea.set(st.areaCode, list);
+      }
+      list.push(st);
+    }
+  }
+
+  const rawByCode = new Map<string, { name: string; pref: string; inst: number; epiKm: number }>();
+  let rawMax = -Infinity;
+  for (const [code, name, pref] of JMA_SUBDIVISION_AREAS) {
+    let bestI = -Infinity;
+    const centroid = JMA_AREA_CENTROIDS[code];
+    if (centroid) {
+      const cInst = estimateInstrumentalIntensityAt(calcHypo, centroid[0], centroid[1]);
+      if (cInst !== null && cInst > bestI) bestI = cInst;
+    }
+    const areaStations = stationsByArea.get(code);
+    if (areaStations) {
+      for (const st of areaStations) {
+        const sInst = estimateInstrumentalIntensityAt(calcHypo, st.lat, st.lon, { arv: st.arv });
+        if (sInst !== null && sInst > bestI) bestI = sInst;
+      }
+    }
+    if (!Number.isFinite(bestI)) continue;
+    const epiKm = centroid
+      ? distanceKmCoords(n(calcHypo.latitude) ?? 0, n(calcHypo.longitude) ?? 0, centroid[0], centroid[1])
+      : Infinity;
+    rawByCode.set(code, { name, pref, inst: bestI, epiKm });
+    if (bestI > rawMax) rawMax = bestI;
+  }
+  if (!Number.isFinite(rawMax)) {
+    return [...official.values()].sort((a, b) => b.scaleTo - a.scaleTo);
+  }
+
+  // 最大区域がシナリオ最大予測震度の中央付近になるよう校正（過剰補正は制限）
+  const targetInst = (scaleToMinInstrumentalIntensity(cap) ?? 2.5) + 0.25;
+  const shift = Math.max(-0.6, Math.min(1.3, targetInst - rawMax));
+
+  const merged = new Map<string, EewWarningAreaPrediction>(official);
+  for (const [code, raw] of rawByCode) {
+    const inst = raw.inst + shift;
+    let sc = instrumentalIntensityToScale(inst);
+    if (sc === null || sc < 30) continue;
+    sc = Math.min(sc, cap);
+    // 減衰式は大規模地震の震源近傍で飽和し広範囲が同値になるため、
+    // 訓練シミュレーションでは最大震度級を震源近傍に限定する（公式区域は別途保持）。
+    const steps = [10, 20, 30, 40, 45, 50, 55, 60, 70];
+    const capIdx = steps.indexOf(cap);
+    if (capIdx >= 0 && raw.epiKm > 80) sc = Math.min(sc, steps[Math.max(0, capIdx - 2)]);
+    else if (capIdx >= 0 && raw.epiKm > 35) sc = Math.min(sc, steps[Math.max(0, capIdx - 1)]);
+    if (sc < 30) continue;
+    const prev = merged.get(code);
+    if (prev && prev.scaleTo >= sc) continue;
+    merged.set(code, {
+      code,
+      areaCode: code,
+      name: prev?.name || raw.name,
+      pref: prev?.pref || raw.pref,
+      scaleFrom: prev ? Math.min(prev.scaleFrom, sc) : sc,
+      scaleTo: sc,
+      instrumentalIntensity: Number(inst.toFixed(2)),
+    });
+  }
+
+  return [...merged.values()].sort(
+    (a, b) =>
+      b.scaleTo - a.scaleTo ||
+      b.instrumentalIntensity - a.instrumentalIntensity ||
+      a.code.localeCompare(b.code)
+  );
+}
+
 export function classifyEewAnnouncement(
   input: EewAnnouncementInput & {
     latitude?: number | null;

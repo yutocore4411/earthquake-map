@@ -32,6 +32,7 @@ import {
   buildP2pArchiveSearchUrls,
   buildPastEewTimelineSteps,
   buildStationRegistry,
+  buildTrainingEewAreas,
   buildTestDetailPoints,
   computeHistoricalPhaseDelayMs,
   computeLiveEewExpiresAt,
@@ -1857,15 +1858,21 @@ export default function App() {
 
       const rLabel = reportLabelOf({ serial: report.serial, isFinal: report.isFinal, cancelled: false });
       setIntensityTagLabel("予測震度");
+      const trainingAreas = buildTrainingEewAreas(
+        data.earthquake?.hypocenter,
+        report.maxScale,
+        report.areas || [],
+        { stationList: stationRegistryRef.current.list }
+      );
       const count =
         mapRef.current?.renderEewZones(
-          report.areas || [],
+          trainingAreas,
           data.earthquake?.hypocenter,
           report.maxScale,
           true,
           stationRegistryRef.current
         ) || 0;
-      setPointPrecisionLabel(`公式予想区域 ${count}区域`);
+      setPointPrecisionLabel(`訓練シミュレーション ${count}区域`);
       setStatusText(`${event.label} ${rLabel} (${count}点)`);
       replayClockStore.set(rLabel);
 
@@ -2416,9 +2423,12 @@ export default function App() {
       setLayoutMode("eew");
       setIntensityTagLabel("予測震度");
 
+      const trainingAreas = buildTrainingEewAreas(effectiveH, max, d.areas || [], {
+        stationList: stationRegistryRef.current.list,
+      });
       const count =
         mapRef.current?.renderEewZones(
-          d.areas || [],
+          trainingAreas,
           effectiveH,
           max,
           true,
@@ -2427,7 +2437,7 @@ export default function App() {
 
       setPointPrecisionLabel(
         count > 0
-          ? `${rep.source} · 公式予想区域 ${count}区域`
+          ? `${rep.source} · 訓練シミュレーション ${count}区域`
           : `${rep.source} · 予想区域なし`
       );
 
@@ -3036,15 +3046,21 @@ export default function App() {
       );
       const rLabel = reportLabelOf({ serial: r.serial, isFinal: r.isFinal, cancelled: false });
       setIntensityTagLabel("予測震度");
+      const trainingAreas = buildTrainingEewAreas(
+        data.earthquake?.hypocenter,
+        r.maxScale,
+        r.areas || [],
+        { stationList: stationRegistryRef.current.list }
+      );
       const count =
         mapRef.current?.renderEewZones(
-          r.areas || [],
+          trainingAreas,
           data.earthquake?.hypocenter,
           r.maxScale,
           true,
           stationRegistryRef.current
         ) || 0;
-      setPointPrecisionLabel(`公式予想区域 ${count}区域`);
+      setPointPrecisionLabel(`訓練シミュレーション ${count}区域`);
       setStatusText(`${event.label} ${rLabel} (${count}点)`);
       replayClockStore.set(rLabel);
     },
