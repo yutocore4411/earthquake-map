@@ -2750,6 +2750,12 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
       fadeAnimation: false,
       markerZoomAnimation: true,
       scrollWheelZoom: true,
+      wheelPxPerZoomLevel: 90,
+      wheelDebounceTime: 24,
+      inertia: true,
+      inertiaDeceleration: 2800,
+      easeLinearity: 0.22,
+      bounceAtZoomLimits: false,
       preferCanvas: false,
       zoomControl: false,
       attributionControl: false,
@@ -2833,6 +2839,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
       if (ev.flyTo) isFlyingRef.current = true;
       updateWaveTransform(map.getCenter(), map.getZoom());
     };
+    let moveWaveRaf = 0;
     const onMove = (ev: L.LeafletEvent & { flyTo?: boolean }) => {
       if (ev.flyTo) {
         isFlyingRef.current = true;
@@ -2840,8 +2847,11 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
       }
       const internal = map as unknown as { _animatingZoom?: boolean };
       if (viewInReset || isZooming || isFlyingRef.current || internal._animatingZoom) return;
-      if (wavesRef.current.size > 0) {
-        drawWaveGlows();
+      if (wavesRef.current.size > 0 && !moveWaveRaf) {
+        moveWaveRaf = requestAnimationFrame(() => {
+          moveWaveRaf = 0;
+          if (wavesRef.current.size > 0) drawWaveGlows();
+        });
       }
     };
     const onZoomEnd = () => {

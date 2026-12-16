@@ -38,6 +38,12 @@ body,
   font-family: inherit;
 }
 
+.leaflet-pane,
+.leaflet-marker-icon,
+.leaflet-zoom-animated {
+  will-change: transform;
+}
+
 .leaflet-control-attribution {
   display: none !important;
 }
