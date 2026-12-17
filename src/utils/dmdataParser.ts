@@ -1,5 +1,6 @@
 import type { QuakeEvent, QuakeHypocenter, QuakePoint } from "../types/quake.ts";
 import { analyzeTsunamiText } from "./eventManager.ts";
+import { validateJmaAreaCodeName } from "../data/jmaAreas.ts";
 
 export interface DmdataStationLike {
   code: string;
@@ -266,7 +267,7 @@ export function parseDmdataJsonBody(
 
   const isEew =
     schemaType === "eew-information" ||
-    headType === "VXSE45" ||
+    headType === "VXSE44" || headType === "VXSE45" ||
     classification.startsWith("eew.");
 
   const rawEventId = String(bodyObj.eventId || xmlHead.eventId || "").trim();
@@ -548,7 +549,8 @@ export function parseDmdataJsonBody(
           pref: String(ct?.prefecture?.name || c?.pref || ""),
           city: name,
           addr: name,
-          stationCode: code || undefined,
+          cityCode: code || undefined,
+          pointKind: "city" as const,
           scale: sc,
           latitude: c ? c.lat : null,
           longitude: c ? c.lon : null,
@@ -660,7 +662,7 @@ export function parseDmdataXmlBody(
   const headType = String(envelope.head?.type || "");
   const classification = String(envelope.classification || "");
   const isEew =
-    headType === "VXSE45" ||
+    headType === "VXSE44" || headType === "VXSE45" ||
     classification.startsWith("eew.") ||
     title.includes("緊急地震速報");
 
@@ -853,16 +855,20 @@ export function parseDmdataXmlBody(
           if (!stName || stScale === null) continue;
           if (stScale > maxScale) maxScale = stScale;
           const dict = stCode ? stByCode.get(stCode) : undefined;
+          const latlon = parseCoordString(xmlTagText(stBlk, "latlon") || xmlTagText(stBlk, "LatLon"));
+          const cityCode = xmlTagText(cityBlk, "Code") || undefined;
           points.push({
             pref: prefName,
             city: cityName,
+            cityCode,
+            pointKind: "station" as const,
             area: areaName,
             areaCode: areaCode || undefined,
             addr: stName,
             stationCode: stCode || undefined,
             scale: stScale,
-            latitude: dict ? dict.lat : null,
-            longitude: dict ? dict.lon : null,
+            latitude: latlon.lat ?? (dict ? dict.lat : null),
+            longitude: latlon.lon ?? (dict ? dict.lon : null),
             isArea: false,
           });
         }

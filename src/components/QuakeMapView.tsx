@@ -2171,7 +2171,10 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
           region: r.source.region,
         });
         if (!key) continue;
-        dedupedRows.set(key, { key, addr: r.addr, scale: r.scale!, source: r.source });
+        const prevRow = dedupedRows.get(key);
+        if (!prevRow || r.scale! > prevRow.scale) {
+          dedupedRows.set(key, { key, addr: r.addr, scale: r.scale!, source: r.source });
+        }
       }
       const orderedRows = Array.from(dedupedRows.values()).sort(
         (a, b) => (a.scale || 0) - (b.scale || 0)
@@ -2429,7 +2432,8 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
             region: z.region,
           }) || `AREA_IDX:${idx}`;
         officialBeforeDedupeCount++;
-        officialByAreaKey.set(areaKey, {
+        const prevOfficial = officialByAreaKey.get(areaKey);
+        if (!prevOfficial || sc > prevOfficial.point.scale) officialByAreaKey.set(areaKey, {
           rawName: name,
           point: {
             lat: pos.lat,

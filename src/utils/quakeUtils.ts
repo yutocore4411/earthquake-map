@@ -7,6 +7,7 @@ import {
   resolveJmaAreaByCode,
   resolveJmaAreaCentroid,
   resolveJmaAreaCode,
+  validateJmaAreaCodeName,
 } from "../data/jmaAreas";
 import { AREA_REF, FALLBACK_POLY } from "../data/pastEvents";
 import type {
@@ -1004,10 +1005,15 @@ export function buildStationRegistry(payload: {
   const cityByName = new Map<string, CentroidEntry>();
   const list = Array.isArray(payload.stations) ? payload.stations : [];
 
+  const nameCounts = new Map<string, number>();
+  for (const st of list) {
+    const k = normStationName(st.name);
+    if (k) nameCounts.set(k, (nameCounts.get(k) || 0) + 1);
+  }
   for (const st of list) {
     if (st.code && !byCode.has(st.code)) byCode.set(st.code, st);
     const key = normStationName(st.name);
-    if (key && !byName.has(key)) byName.set(key, st);
+    if (key && nameCounts.get(key) === 1 && !byName.has(key)) byName.set(key, st);
     if (st.pref && key) {
       const pk = normStationName(st.pref.replace(/[都府県]$/, "") + st.name);
       if (pk && !byName.has(pk)) byName.set(pk, st);
@@ -1248,7 +1254,15 @@ export function resolvePointPosition(
   const lat = n(point.latitude ?? point.lat);
   const lon = n(point.longitude ?? point.lon ?? point.lng);
   if (lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
-    return { lat, lon, precision: "exact" };
+    const declaredArea = validateJmaAreaCodeName(point.areaCode, point.area || point.addr || point.name, normalizePrefName(point.pref || ""));
+    if (declaredArea && features.length) {
+      const feat = features.find((f) => featCode(f) === declaredArea);
+      if (feat && !pointInFeature(feat, lon, lat)) {
+        const fc = computeFeatureCentroid(feat);
+        if (fc) return { lat: fc.lat, lon: fc.lng, precision: "area" };
+      }
+    }
+    return { lat, lon, precision: point.isArea ? "area" : "exact" };
   }
 
   if (point.stationCode && registry.byCode.has(point.stationCode)) {
@@ -1258,7 +1272,7 @@ export function resolvePointPosition(
 
   const addr = String(point.addr || point.name || point.region || "");
   const pref = String(point.pref || "");
-  const inferredAreaCode = point.areaCode || resolveJmaAreaCode(point.area || addr, normalizePrefName(pref));
+  const inferredAreaCode = validateJmaAreaCodeName(point.areaCode, point.area || addr, normalizePrefName(pref));
 
   if (point.isArea) {
     if (inferredAreaCode) {
@@ -1310,16 +1324,16 @@ export function resolvePointPosition(
       return {
         lat: cHit.lat + ((h % 100) / 100 - 0.5) * 0.03,
         lon: cHit.lon + (((h >>> 8) % 100) / 100 - 0.5) * 0.03,
-        precision: "area",
+        precision: "fallback",
       };
     }
   }
 
-  // Area centroid partial match
+  // Area centroid exact match
   const nAddr = norm(addr);
   if (nAddr && registry.areaByName.size) {
     for (const [ak, c] of registry.areaByName) {
-      if (nAddr.includes(ak) || ak.includes(nAddr)) {
+      if (nAddr === ak) {
         return { lat: c.lat, lon: c.lon, precision: "area" };
       }
     }
@@ -1647,9 +1661,7 @@ export function normalizeWolfxEEW(w: Record<string, any> | null | undefined): Qu
         .map((a: Record<string, any>) => {
           const name = String(a.Chiiki || a.name || "");
           const areaCode =
-            String(a.Code || a.code || a.areaCode || "").trim() ||
-            resolveJmaAreaCode(name) ||
-            undefined;
+            validateJmaAreaCodeName(a.Code || a.code || a.areaCode, name) || undefined;
           // Wolfx WarnArea: Shindo1 is the UPPER bound and Shindo2 is the
           // LOWER bound of the official predicted-intensity range.
           // (Internal scaleFrom/scaleTo are lower/upper respectively.)
@@ -1827,8 +1839,7 @@ export function subdivisionAreaIdentityKey(area: {
     norm(area.pref || "");
   const explicitCode = String(area.areaCode || area.code || "").trim();
   const resolvedCode =
-    explicitCode ||
-    (rawName ? resolveJmaAreaCode(rawName, prefKey || null) || "" : "");
+    validateJmaAreaCodeName(explicitCode, rawName, prefKey || null) || "";
   if (resolvedCode) return `AREA:${resolvedCode}`;
   const label = norm(rawName || area.pref || "");
   if (label || prefKey) return `AREA_N:${prefKey}|${label}`;

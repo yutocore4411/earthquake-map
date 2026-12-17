@@ -4466,8 +4466,8 @@ export default function App() {
       try {
         const res = await fetchJsonParallelRace<unknown>(
           [
-            "https://cdn.jsdelivr.net/gh/iku55/jma_int_stations@main/stations.json",
-            "https://raw.githubusercontent.com/iku55/jma_int_stations/main/stations.json",
+            "https://cdn.jsdelivr.net/gh/iku55/jma_int_stations@f9031ed8d7a2f421e17270559bca0d0d693a7a24/stations.json",
+            "https://raw.githubusercontent.com/iku55/jma_int_stations/f9031ed8d7a2f421e17270559bca0d0d693a7a24/stations.json",
           ],
           abortController.signal,
           12000,

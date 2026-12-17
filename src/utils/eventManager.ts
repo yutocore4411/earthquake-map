@@ -1,3 +1,4 @@
+import { validateJmaAreaCodeName } from "../data/jmaAreas";
 import type {
   EventInfoType,
   EventLifecycleState,
@@ -1840,8 +1841,28 @@ export function normalizeP2pEvent(raw: Record<string, any>, receivedAtMs = Date.
   const mag = rawMag !== null && rawMag >= 0 ? rawMag : null;
   const maxScale = isEew ? concreteScaleNum(rawEq.maxScale) : (scaleNum(rawEq.maxScale) ?? nVal(rawEq.maxScale));
 
-  const areas = Array.isArray(raw.areas) ? raw.areas : undefined;
-  const points = Array.isArray(raw.points) ? raw.points : undefined;
+  const issueTypeRaw = String(rawIssue.type || "");
+  const areas = Array.isArray(raw.areas)
+    ? raw.areas.map((a: any) => {
+        const name = String(a?.name || a?.area || a?.region || "");
+        const areaCode = validateJmaAreaCodeName(a?.areaCode || a?.code, name, a?.pref) || undefined;
+        return { ...a, code: areaCode, areaCode, name: name || a?.name };
+      })
+    : undefined;
+  const points = Array.isArray(raw.points)
+    ? raw.points.map((pt: any) => {
+        const isArea = issueTypeRaw === "ScalePrompt" ? true : issueTypeRaw === "DetailScale" ? false : Boolean(pt?.isArea);
+        const name = String(pt?.area || pt?.addr || pt?.name || pt?.region || "");
+        const areaCode = validateJmaAreaCodeName(pt?.areaCode || (isArea ? pt?.code : undefined), isArea ? name : pt?.area, pt?.pref) || undefined;
+        return {
+          ...pt,
+          isArea,
+          areaCode,
+          pointKind: isArea ? "area" : pt?.cityCode ? "city" : "station",
+          ...(isArea ? { stationCode: undefined, cityCode: undefined } : {}),
+        };
+      })
+    : undefined;
   const computedMax = isEew
     ? Math.max(
         maxScale ?? -1,

@@ -261,24 +261,6 @@ export function resolveJmaAreaCode(rawInput: unknown, prefHint?: string | null):
   if (prefHint) {
     const withPref = JMA_AREA_CODE_BY_NAME.get(normAreaKey(prefHint + nk));
     if (withPref) return withPref;
-    const prefNorm = normAreaKey(prefHint);
-    const prefAreas = JMA_AREAS_BY_PREF.get(prefHint);
-    if (prefAreas) {
-      if (prefAreas.length === 1) return prefAreas[0].code;
-      const nkNoPref = nk.startsWith(prefNorm) ? nk.slice(prefNorm.length) : nk;
-      const nkNoChiho = nkNoPref.replace(/地方/, "");
-      for (const a of prefAreas) {
-        const ak = normAreaKey(a.name);
-        const akNoPref = ak.startsWith(prefNorm) ? ak.slice(prefNorm.length) : ak;
-        if (
-          nk.includes(ak) ||
-          ak.includes(nk) ||
-          (akNoPref && (nkNoChiho === akNoPref.replace(/地方/, "") || nkNoPref.endsWith(akNoPref)))
-        ) {
-          return a.code;
-        }
-      }
-    }
   }
 
   // Exact suffix/normalized match across all areas only when unambiguous
@@ -298,6 +280,15 @@ export function resolveJmaAreaCode(rawInput: unknown, prefHint?: string | null):
     }
   }
   return !ambiguous ? bestCode : null;
+}
+
+export function validateJmaAreaCodeName(code: unknown, name: unknown, prefHint?: string | null): string | null {
+  const explicit = String(code ?? "").trim();
+  const byName = name ? resolveJmaAreaCode(name, prefHint) : null;
+  if (explicit && JMA_AREA_BY_CODE.has(explicit)) {
+    return !byName || byName === explicit ? explicit : byName;
+  }
+  return byName;
 }
 
 export const JMA_AREA_CENTROIDS: Readonly<Record<string, readonly [lat: number, lon: number]>> = {
@@ -519,7 +510,7 @@ export function resolveJmaAreaCentroid(
               : rawPref;
   const prefHint = normalizedPref && JMA_AREAS_BY_PREF.has(normalizedPref) ? normalizedPref : rawPref || null;
 
-  const explicitCode = String(areaCode ?? "").trim();
+  const explicitCode = validateJmaAreaCodeName(areaCode, addr, prefHint) || "";
   if (explicitCode && JMA_AREA_CENTROIDS[explicitCode]) {
     const meta = JMA_AREA_BY_CODE.get(explicitCode);
     const [lat, lon] = JMA_AREA_CENTROIDS[explicitCode];

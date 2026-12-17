@@ -39,7 +39,9 @@ export interface QuakePoint {
   name?: string;
   region?: string;
   stationCode?: string;
+  cityCode?: string;
   areaCode?: string;
+  pointKind?: "area" | "city" | "station";
   scale?: number | string | null;
   scaleTo?: number | string | null;
   scaleFrom?: number | string | null;
