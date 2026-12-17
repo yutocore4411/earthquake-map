@@ -1,6 +1,7 @@
 import type { QuakeEvent, QuakeHypocenter, QuakePoint } from "../types/quake.ts";
 import { analyzeTsunamiText } from "./eventManager.ts";
 import { validateJmaAreaCodeName } from "../data/jmaAreas.ts";
+import { resolveJmaAreaCodeForMunicipality, resolveJmaMunicipalityByCode } from "../data/jmaMunicipalities.ts";
 
 export interface DmdataStationLike {
   code: string;
@@ -550,6 +551,7 @@ export function parseDmdataJsonBody(
           city: name,
           addr: name,
           cityCode: code || undefined,
+          areaCode: resolveJmaAreaCodeForMunicipality(code) || resolveJmaAreaCodeForMunicipality(name) || undefined,
           pointKind: "city" as const,
           scale: sc,
           latitude: c ? c.lat : null,
@@ -863,7 +865,7 @@ export function parseDmdataXmlBody(
             cityCode,
             pointKind: "station" as const,
             area: areaName,
-            areaCode: areaCode || undefined,
+            areaCode: resolveJmaMunicipalityByCode(cityCode)?.areaCode || areaCode || undefined,
             addr: stName,
             stationCode: stCode || undefined,
             scale: stScale,

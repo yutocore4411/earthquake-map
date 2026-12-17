@@ -1,4 +1,5 @@
 import { validateJmaAreaCodeName } from "../data/jmaAreas";
+import { resolveJmaAreaCodeForMunicipality } from "../data/jmaMunicipalities";
 import type {
   EventInfoType,
   EventLifecycleState,
@@ -1853,7 +1854,8 @@ export function normalizeP2pEvent(raw: Record<string, any>, receivedAtMs = Date.
     ? raw.points.map((pt: any) => {
         const isArea = issueTypeRaw === "ScalePrompt" ? true : issueTypeRaw === "DetailScale" ? false : Boolean(pt?.isArea);
         const name = String(pt?.area || pt?.addr || pt?.name || pt?.region || "");
-        const areaCode = validateJmaAreaCodeName(pt?.areaCode || (isArea ? pt?.code : undefined), isArea ? name : pt?.area, pt?.pref) || undefined;
+        const areaCode = validateJmaAreaCodeName(pt?.areaCode || (isArea ? pt?.code : undefined), isArea ? name : pt?.area, pt?.pref)
+          || (!isArea ? resolveJmaAreaCodeForMunicipality(pt?.cityCode) || resolveJmaAreaCodeForMunicipality(pt?.city) || undefined : undefined);
         return {
           ...pt,
           isArea,

@@ -82,3 +82,39 @@ test("DMData city code not station code; VXSE44 EEW recognized", () => {
   const eew = parseDmdataXmlBody({ head: { type: "VXSE44" } } as any, "<Report><Head><Title>緊急地震速報（予報）</Title><EventID>1</EventID></Head><Body><Earthquake><OriginTime>2026-12-17T00:00:00+09:00</OriginTime><Hypocenter><Area><Name>十勝地方中部</Name><Code>156</Code><Coordinate>+42.9+143.2-50000/</Coordinate></Area></Hypocenter><Magnitude>6.0</Magnitude></Earthquake><Forecast><ForecastInt><From>5-</From><To>5+</To></ForecastInt><Pref><Area><Name>十勝地方中部</Name><Code>156</Code><ForecastInt><From>5-</From><To>5+</To></ForecastInt></Area></Pref></Forecast></Body></Report>");
   assert.equal(eew?.kind, "eew");
 });
+
+import { JMA_MUNICIPALITIES, jmaMunicipalitiesInArea, resolveJmaAreaCodeForMunicipality, resolveJmaMunicipalityByCode } from "../src/data/jmaMunicipalities.ts";
+
+test("official municipality to subdivision mapping coverage", () => {
+  assert.equal(JMA_MUNICIPALITIES.length, 1894);
+  assert.equal(new Set(JMA_MUNICIPALITIES.map(([c]) => c)).size, 1894);
+  assert.equal(new Set(JMA_MUNICIPALITIES.map(([, , a]) => a)).size, 188);
+  const areaCodes = new Set(JMA_SUBDIVISION_AREAS.map(([c]) => c));
+  for (const [cityCode, name, areaCode] of JMA_MUNICIPALITIES) {
+    assert.match(cityCode, /^\d{7}$/);
+    assert.ok(name.length > 0);
+    assert.ok(areaCodes.has(areaCode), `${cityCode} ${name} -> ${areaCode}`);
+    assert.equal(resolveJmaMunicipalityByCode(cityCode)?.areaCode, areaCode);
+    assert.equal(resolveJmaAreaCodeForMunicipality(name), areaCode);
+  }
+  // Every subdivision area has at least one municipality, and reverse lookup partitions all cities.
+  let total = 0;
+  for (const [areaCode] of JMA_SUBDIVISION_AREAS) {
+    const cities = jmaMunicipalitiesInArea(areaCode);
+    assert.ok(cities.length > 0, areaCode);
+    total += cities.length;
+  }
+  assert.equal(total, 1894);
+});
+
+test("Tokachi municipalities map to official subdivisions", () => {
+  assert.deepEqual(jmaMunicipalitiesInArea("156").map((c) => c.name),
+    ["帯広市", "音更町", "士幌町", "十勝清水町", "芽室町", "幕別町", "十勝池田町", "豊頃町", "本別町", "浦幌町"]);
+  assert.equal(resolveJmaAreaCodeForMunicipality("0120700"), "156"); // 帯広市, JMA 7-digit
+  assert.equal(resolveJmaAreaCodeForMunicipality("01207"), "156");   // 帯広市, JIS 5-digit
+  assert.equal(resolveJmaAreaCodeForMunicipality("帯広市"), "156");
+  assert.equal(resolveJmaAreaCodeForMunicipality("上士幌町"), "155");
+  assert.equal(resolveJmaAreaCodeForMunicipality("広尾町"), "157");
+  const detail = normalizeP2pEvent({ code: 551, issue: { type: "DetailScale", time: "2026/12/17 00:00:00" }, earthquake: { maxScale: 50, hypocenter: {} }, points: [{ pref: "北海道", addr: "帯広市東4条", city: "帯広市", cityCode: "01207", scale: 50 }] });
+  assert.equal(detail.points?.[0]?.areaCode, "156");
+});
