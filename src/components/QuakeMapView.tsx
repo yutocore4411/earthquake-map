@@ -3,6 +3,7 @@ import L from "leaflet";
 import { feature as topoFeature } from "topojson-client";
 type Topology = any;
 import { zoomReadoutStore, arrivalTickStore } from "../utils/uiStores";
+import { japanFraming } from "../utils/mapFraming";
 import { syncedNowMs } from "../utils/clockSync";
 import { PUBLIC_FEATURES } from "../publicMode";
 import {
@@ -61,8 +62,9 @@ import {
 
 type ArcCoord = number[];
 
-// ズーム下限。全国表示（fitJapan: 5.0〜5.1）はこの範囲内に収まる。
-const MIN_MAP_ZOOM = 5;
+// ズーム下限。狭い・低い画面では全国が収まるよう 5 未満まで引けるようにする
+// （初期表示・全国表示の計算は utils/mapFraming）。大きい画面の見た目は不変。
+const MIN_MAP_ZOOM = 4;
 
 // カメラ移動は Leaflet 標準 flyTo / flyToBounds を使う（軽さ優先）。
 // duration は短めにし、ズーム下限は minZoom オプションで担保する。
@@ -1775,9 +1777,9 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
       cancelPendingMapAnimations(map);
       promptTargetViewRef.current = null;
       const sz = map.getSize();
-      const japanZoom = sz.x < 680 || sz.y < 540 ? MIN_MAP_ZOOM : 5.1;
+      const framing = japanFraming(sz.x, sz.y, 5.1, 36.5);
       markProgrammatic(350);
-      map.setView([36.5, 137.5], japanZoom, { animate: true, duration: 0.25 });
+      map.setView([framing.centerLat, framing.centerLon], framing.zoom, { animate: true, duration: 0.25 });
     },
     zoomIn() {
       const map = mapRef.current;
@@ -2743,9 +2745,15 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
+    const initialFraming = japanFraming(
+      containerRef.current.clientWidth,
+      containerRef.current.clientHeight,
+      5.4,
+      36.2,
+    );
     const map = L.map(containerRef.current, {
-      center: [36.2, 137.5],
-      zoom: 5.4,
+      center: [initialFraming.centerLat, initialFraming.centerLon],
+      zoom: initialFraming.zoom,
       minZoom: MIN_MAP_ZOOM,
       maxZoom: 11,
       zoomSnap: 0.1,

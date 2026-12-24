@@ -3655,7 +3655,7 @@ canvas[data-role="station-canvas"] {
 
 /* iPad等のタッチ端末ではiPadOS Dockが画面下部へ重なるため、
  * 下部ドックと各種ドロワーをDockの上へ逃がす。PC表示は変更しない。 */
-@media (min-width: 769px) and (max-width: 1366px) and (pointer: coarse) {
+@media (min-width: 769px) and (pointer: coarse) {
   .qm-bottom-dock {
     bottom: calc(92px + env(safe-area-inset-bottom));
   }
