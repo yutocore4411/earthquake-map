@@ -252,7 +252,7 @@ export interface QuakeMapHandle {
     fallbackScale: number | null,
     expandAllAreas: boolean,
     registry: StationRegistry,
-    options?: { preservePopup?: boolean }
+    options?: { preservePopup?: boolean; training?: boolean }
   ) => number;
   setEpicenter: (lat: number | null, lon: number | null, name?: string) => void;
   clearIntensity: () => void;
@@ -746,6 +746,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
   const featureLayersRef = useRef<Map<string, any[]>>(new Map());
 
   const promptMarkerMapRef = useRef<Map<string, PromptEntry>>(new Map());
+  const visiblePromptKeysRef = useRef<Set<string>>(new Set());
   const areaMarkersVisibleFlagRef = useRef(true);
   const lastRenderedPointsRef = useRef<RenderedStationPoint[]>([]);
   const stationPointsRef = useRef<RenderedStationPoint[]>([]);
@@ -850,7 +851,9 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
     const showIcons =
       isPromptActive && (mode === "icons" || mode === "both") && areaMarkersVisibleFlagRef.current;
     if (!map || !showIcons) {
+      visiblePromptKeysRef.current = new Set();
       setSourceData("qm-prompt", EMPTY_FC);
+      closeHoverIfHidden();
       return;
     }
     const candidates: Array<{ item: PromptEntry & { key: string }; x: number; y: number; scale: number }> = [];
@@ -860,6 +863,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
     }
     const { visible } = cullOverlappingScreenLabels(candidates as any, 36, 36) as any;
     const visibleKeys = new Set((visible as any[]).map((v: any) => v.key));
+    visiblePromptKeysRef.current = visibleKeys;
     const theme = uiThemeRef.current;
     setSourceData("qm-prompt", {
       type: "FeatureCollection",
@@ -920,6 +924,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
     syncStationSource();
     syncPromptSource();
     updatePrefFillStyles();
+    closeHoverIfHidden();
   };
 
   const closePopup = () => {
@@ -930,6 +935,25 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
     hoverPopupRef.current?.remove();
     hoverPopupRef.current = null;
     hoverPointRef.current = null;
+  };
+
+  // 表示中のアイコンだけが当たり判定・ホバーの対象。
+  const isPointVisible = (pt: RenderedStationPoint): boolean => {
+    const mode = displayModeRef.current;
+    if (mode !== "icons" && mode !== "both") return false;
+    if (lastRenderModeRef.current === "prompt") {
+      if (!areaMarkersVisibleFlagRef.current) return false;
+      for (const [key, entry] of promptMarkerMapRef.current.entries()) {
+        if (entry.point === pt) return visiblePromptKeysRef.current.has(key);
+      }
+      return false;
+    }
+    return stationPointsRef.current.includes(pt);
+  };
+
+  const closeHoverIfHidden = () => {
+    const hp = hoverPointRef.current;
+    if (hp && !isPointVisible(hp)) closeHover();
   };
 
   const openPopup = (content: HTMLElement, lngLat: [number, number]) => {
@@ -981,6 +1005,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
 
   const clearIntensityInternal = (skipDisplayRefresh = false, preservePopup = false) => {
     if (!preservePopup) closePopup();
+    closeHover();
     clearPromptMarkersOnly();
     stationPointsRef.current = [];
     syncStationSource();
@@ -1514,7 +1539,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
         if (!prev || sc > prev.scale) {
           officialByAreaKey.set(areaKey, {
             lat: pos.lat, lng: pos.lon, scale: sc,
-            addr: name + "（公式予想区域）",
+            addr: name + (options?.training ? "（訓練シミュレーション）" : "（公式予想区域）"),
             pref: meta.pref || undefined,
             city: meta.city || undefined,
             areaCode: meta.areaCode || undefined,
@@ -1524,18 +1549,6 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
         }
       });
       const eewPoints = Array.from(officialByAreaKey.values());
-      console.info("[EarthQuake Map EEW Pipeline]", {
-        "1_rawZonesCount": rawCount,
-        "2_coordSuccessCount": coordSuccess,
-        "3_coordFailCount": coordFail,
-        "4_validCoordCount": validCoordCount,
-        "5_beforeDedupeCount": officialBeforeDedupeCount,
-        "5_afterDedupeCount": eewPoints.length,
-        "6_beforeFilterCount": eewPoints.length,
-        "6_afterFilterCount": eewPoints.length,
-        "7_passedToRendererCount": eewPoints.length,
-        "8_actuallyDrawnCount": eewPoints.length,
-      });
       eewPoints.sort((a, b) => a.scale - b.scale);
       lastRenderedPointsRef.current = eewPoints;
       stationPointsRef.current = eewPoints;
@@ -1709,7 +1722,9 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
       defaultCenterLat: 36.2,
     };
     const styles = resolveMapLayerThemeStyles(uiThemeRef.current, false);
-    const map = new maplibregl.Map({
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
       container: containerRef.current,
       center: [framing.centerLon, framing.centerLat],
       zoom: mlZoom(framing.zoom),
@@ -1771,8 +1786,22 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
           },
         ],
       } as any,
-    });
+      });
+    } catch {
+      // WebGL不可等で地図を初期化できない場合は、真っ白にせず理由を表示する。
+      const el = containerRef.current;
+      if (el) {
+        el.textContent =
+          "地図を表示できませんでした。WebGLが無効か、ブラウザが対応していない可能性があります。ブラウザの設定でハードウェアアクセラレーションを有効にして再読み込みしてください。";
+        el.setAttribute("role", "alert");
+      }
+      return;
+    }
     mapRef.current = map;
+    map.on("error", (e: any) => {
+      // 地図タイル/GeoJSON取得失敗等はコンソールに残し、画面は維持する。
+      console.warn("[EarthQuake Map] map error", e?.error?.message || e);
+    });
     map.scrollZoom.setWheelZoomRate(1 / 90);
     map.touchZoomRotate.disableRotation();
 
@@ -1783,21 +1812,26 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
     map.on("zoom", syncZoomReadout);
     syncZoomReadout();
 
-    const triggerUserInteract = () => {
-      if (Date.now() < programmaticUntilRef.current) return;
+    const triggerUserInteract = (force = false) => {
+      if (!force && Date.now() < programmaticUntilRef.current) return;
+      if (force && Date.now() < programmaticUntilRef.current) {
+        // プログラム的移動中でもユーザー操作を優先し、移動を止める。
+        programmaticUntilRef.current = 0;
+        map.stop();
+      }
       framingViewRef.current = null;
       isFlyingRef.current = false;
       promptTargetViewRef.current = null;
       onUserInteractRef.current?.();
     };
-    map.on("dragstart", triggerUserInteract);
+    map.on("dragstart", () => triggerUserInteract(true));
     map.on("zoomstart", (e: any) => {
       if (!e.originalEvent) return;
       triggerUserInteract();
     });
     const el = map.getContainer();
-    const onWheel = () => triggerUserInteract();
-    const onTouch = () => triggerUserInteract();
+    const onWheel = () => triggerUserInteract(true);
+    const onTouch = () => triggerUserInteract(true);
     el.addEventListener("wheel", onWheel, { passive: true });
     el.addEventListener("touchstart", onTouch, { passive: true });
     // 回転・リサイズ時、初期表示・全国表示のままなら新しい画面へ再フィットする。
@@ -1848,15 +1882,19 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
     map.on("zoomend", () => syncPromptSource());
 
     const hitPoint = (point: { x: number; y: number }) => {
+      const mode = displayModeRef.current;
+      if (mode !== "icons" && mode !== "both") return null;
       const layers = ["qm-prompt", "qm-stations"].filter((l) => map.getLayer(l));
       const feats = map.queryRenderedFeatures([point.x, point.y] as any, { layers });
       for (const f of feats) {
         const props: any = f.properties || {};
         if (props.key && promptMarkerMapRef.current.has(props.key)) {
-          return promptMarkerMapRef.current.get(props.key)!.point;
+          const pt = promptMarkerMapRef.current.get(props.key)!.point;
+          if (isPointVisible(pt)) return pt;
         }
         if (typeof props.idx === "number" && stationPointsRef.current[props.idx]) {
-          return stationPointsRef.current[props.idx];
+          const pt = stationPointsRef.current[props.idx];
+          if (isPointVisible(pt)) return pt;
         }
       }
       // 半径12.8px以内の最近傍（アイコン中心から外れたクリックも拾う）
@@ -1868,7 +1906,11 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
         if (d <= bestDist) { bestDist = d; best = pt; }
       };
       if (lastRenderModeRef.current === "prompt") {
-        for (const e of promptMarkerMapRef.current.values()) consider(e.point);
+        if (areaMarkersVisibleFlagRef.current) {
+          for (const [key, e] of promptMarkerMapRef.current.entries()) {
+            if (visiblePromptKeysRef.current.has(key)) consider(e.point);
+          }
+        }
       } else {
         for (const pt of stationPointsRef.current) consider(pt);
       }
@@ -1894,6 +1936,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
         : buildStationPopupElement(pt);
       hoverPopupRef.current = new maplibregl.Popup({
         closeButton: false, closeOnClick: false, offset: [12, 0], anchor: "left", maxWidth: "260px",
+        className: pt.kind === "predicted" ? "qm-eew-hover-tooltip" : "qm-observed-hover-tooltip",
       })
         .setLngLat([pt.lng, pt.lat])
         .setDOMContent(content)
@@ -1924,7 +1967,12 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
         const span = document.createElement("span");
         span.textContent = areaMeta && code
           ? `${areaMeta.pref} ${areaMeta.name}（${code}）`
-          : String(props.__name || "北方領土・島嶼部");
+          : String(
+              props.__name ||
+                (e.lngLat.lat >= 43.5 && e.lngLat.lng >= 140.5
+                  ? "北方領土・島嶼部"
+                  : "地図境界データ読込中")
+            );
         openPopup(span, [e.lngLat.lng, e.lngLat.lat]);
       }
     });

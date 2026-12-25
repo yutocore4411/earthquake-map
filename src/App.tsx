@@ -1870,7 +1870,8 @@ export default function App() {
           data.earthquake?.hypocenter,
           report.maxScale,
           true,
-          stationRegistryRef.current
+          stationRegistryRef.current,
+          { training: true }
         ) || 0;
       setPointPrecisionLabel(`訓練シミュレーション ${count}区域`);
       setStatusText(`${event.label} ${rLabel} (${count}点)`);
@@ -2432,7 +2433,8 @@ export default function App() {
           effectiveH,
           max,
           true,
-          stationRegistryRef.current
+          stationRegistryRef.current,
+          { training: true }
         ) || 0;
 
       setPointPrecisionLabel(
@@ -3058,7 +3060,8 @@ export default function App() {
           data.earthquake?.hypocenter,
           r.maxScale,
           true,
-          stationRegistryRef.current
+          stationRegistryRef.current,
+          { training: true }
         ) || 0;
       setPointPrecisionLabel(`訓練シミュレーション ${count}区域`);
       setStatusText(`${event.label} ${rLabel} (${count}点)`);
@@ -4758,6 +4761,7 @@ export default function App() {
           if (p2pHasConnectedOnce) {
             void fetchP2pHistory();
             void fetchEewHistory();
+            void fetchInitialTsunamiBanner();
           }
           p2pHasConnectedOnce = true;
         };
@@ -4877,6 +4881,7 @@ export default function App() {
           updateConnHealth({ wolfxWs: "open", wolfxVerified: false });
           if (wolfxHasConnectedOnce) {
             void fetchEewHistory();
+            void fetchInitialTsunamiBanner();
           }
           wolfxHasConnectedOnce = true;
         };
@@ -5245,6 +5250,7 @@ export default function App() {
       void fetchP2pHistory();
       void fetchJmaFeed(false);
       void fetchEewHistory();
+      void fetchInitialTsunamiBanner();
       void fetchAppVersionStatus();
     };
 
@@ -5339,6 +5345,7 @@ export default function App() {
     const histTimer = setInterval(() => {
       void fetchP2pHistory();
       void fetchJmaFeed(false);
+      void fetchInitialTsunamiBanner();
     }, 30000);
     const eewTimer = setInterval(() => {
       void fetchEewHistory();
@@ -6103,6 +6110,7 @@ export default function App() {
 
   // User Location / Arrival HUD handlers
   const toggleArrivalEnabled = useCallback((nextVal?: boolean) => {
+    if (PUBLIC_DISTRIBUTION) return;
     const curLoc = userLocRef.current;
     const want = nextVal !== undefined ? nextVal : !curLoc.enabled;
     if (want && (curLoc.lat === null || curLoc.lon === null)) {
@@ -6126,6 +6134,7 @@ export default function App() {
   }, [updateActiveEewTimelinesForUserLoc]);
 
   const handleSearchAddress = useCallback(async (rawQuery: string) => {
+    if (PUBLIC_DISTRIBUTION) return;
     const q = rawQuery.trim();
     if (!q) {
       setArrivalInfoOverride("住所または市区町村名を入力してください");
@@ -6218,6 +6227,7 @@ export default function App() {
   }, [updateActiveEewTimelinesForUserLoc]);
 
   const handleRequestGps = useCallback(() => {
+    if (PUBLIC_DISTRIBUTION) return;
     if (!navigator.geolocation) {
       setArrivalInfoOverride("このブラウザは位置情報取得に対応していません");
       return;

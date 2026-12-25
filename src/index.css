@@ -3686,3 +3686,34 @@ canvas[data-role="station-canvas"] {
     bottom: calc(212px + env(safe-area-inset-bottom));
   }
 }
+
+/* 横向きスマホ（769〜932px・高さ500px以下）: ドックを低くして
+ * 初期表示で沖縄がドック裏に入らないようにする。色・文言は変更なし。 */
+@media (min-width: 769px) and (max-width: 932px) and (max-height: 500px) {
+  .qm-bottom-dock {
+    bottom: max(4px, env(safe-area-inset-bottom));
+  }
+
+  .qm-window {
+    height: 58px;
+  }
+
+  .qm-btn-red,
+  .qm-btn-silver,
+  .qm-btn-navy,
+  .qm-right-grid .qm-btn-navy {
+    min-height: 30px;
+  }
+
+  .legend,
+  .tsunami-notice-bar,
+  .tsunami-banner,
+  .settings-drawer,
+  .attribution-drawer,
+  .history-search-drawer,
+  .arrival-drawer,
+  .sound-drawer,
+  .qm-floating-tools {
+    bottom: 118px;
+  }
+}

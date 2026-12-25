@@ -40,7 +40,9 @@ function latFromMercatorY(y: number): number {
 /**
  * 下部ドックに隠れないための確保量(px)。index.css のドック配置と対応させる。
  * - スマホ縦（〜768px）: 履歴2件の縦積み＋ボタン群で約330px
- * - 横向きで低い画面: ドックが折り返して約140〜170px
+ * - 横向きスマホ（769〜932px・高さ500px以下）: 低画面用CSSで
+ *   履歴58px＋ボタン行約36px＋下余白4px＝約98px、余裕込み118px
+ * - それ以外の低い画面: ドック1行104px＋下余白で約150px
  * - iPad等のタッチ端末: ドック104px＋iPadOS Dock回避92px
  * - PC: ドック約108px
  */
@@ -50,9 +52,11 @@ export function bottomReserveFor(
   coarsePointer = false,
 ): number {
   if (height <= 500) {
-    return width <= 768
-      ? Math.min(268, height * 0.62)
-      : Math.min(168, height * 0.45);
+    if (width <= 768) return Math.min(268, height * 0.62);
+    // 横向きスマホは index.css の低画面用レイアウトでドック実寸が
+    // 約98px（履歴58＋gap6＋ボタン約30＋下余白4）になる。
+    if (width <= 932) return 118;
+    return Math.min(168, height * 0.45);
   }
   if (width <= 768) return Math.min(348, height * 0.5);
   if (width <= 820) return coarsePointer ? 232 : 168;

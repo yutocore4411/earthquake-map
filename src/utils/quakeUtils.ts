@@ -103,9 +103,31 @@ export const scaleColors: Record<number, string> = {
 };
 
 export function n(v: unknown): number | null {
-  if (v === null || v === undefined || v === "") return null;
-  const x = Number(String(v).replace(/[NSEW]/gi, ""));
-  return Number.isFinite(x) ? x : null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string") return null;
+  const raw = v.normalize("NFKC").trim().replace(/[−ー－]/g, "-");
+  if (!raw) return null;
+  // Strict numeric token only: blank/missing/array/object values must stay
+  // missing (never 0), trailing junk is rejected, and hemisphere suffixes
+  // carry their sign (35S -> -35, 139W -> -139).
+  const m = raw.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([NSEW])?$/i);
+  if (!m) return null;
+  let x = Number(m[1]);
+  if (!Number.isFinite(x)) return null;
+  const hemi = (m[2] || "").toUpperCase();
+  if (hemi === "S" || hemi === "W") x = -Math.abs(x);
+  if (hemi === "N" || hemi === "E") x = Math.abs(x);
+  return x;
+}
+
+export function parseBooleanLike(v: unknown): boolean | null {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "number") return v === 1 ? true : v === 0 ? false : null;
+  if (typeof v !== "string") return null;
+  const t = v.normalize("NFKC").trim().toLowerCase();
+  if (["true", "1", "yes", "y", "on"].includes(t)) return true;
+  if (["false", "0", "no", "n", "off", ""].includes(t)) return false;
+  return null;
 }
 
 export function scaleValue(v: unknown): number | null {
@@ -133,13 +155,29 @@ export function scaleValue(v: unknown): number | null {
   };
   if (Object.hasOwn(names, raw)) return names[raw];
   const value = n(v);
-  if (value === null) return null;
-  return value >= 10 ? value : value >= 1 && value <= 4 ? value * 10 : null;
+  if (value === null || !Number.isInteger(value)) return null;
+  if (value >= 10 && value <= 70 && (value % 5 === 0 || value === 46)) return value;
+  return value >= 1 && value <= 4 ? value * 10 : null;
 }
 
 export function concreteScaleValue(v: unknown): number | null {
   const sc = scaleValue(v);
   return sc !== null && sc >= 10 && sc <= 70 ? sc : null;
+}
+
+export function isOverScaleToken(v: unknown): boolean {
+  if (v === 99) return true;
+  if (typeof v !== "string" && typeof v !== "number") return false;
+  const s = String(v).normalize("NFKC").trim();
+  return s === "99" || s === "over" || s === "程度以上";
+}
+
+export function resolveRangeUpperScale(fromVal: unknown, toVal: unknown): number | null {
+  const fromScale = concreteScaleValue(fromVal);
+  if (isOverScaleToken(toVal)) return fromScale;
+  const toScale = concreteScaleValue(toVal);
+  if (fromScale !== null && toScale !== null) return Math.max(fromScale, toScale);
+  return toScale ?? fromScale;
 }
 
 export function scaleName(v: unknown): string {
@@ -1598,11 +1636,7 @@ export function eewMaxScale(data?: QuakeEvent | null): number {
   let max = -1;
   for (const a of areas) {
     const s =
-      concreteScaleValue(
-        a.scaleTo === 99 || a.scaleTo === "over" || a.scaleTo === "程度以上"
-          ? a.scaleFrom
-          : a.scaleTo ?? a.scaleFrom ?? a.maxScale ?? a.scale
-      ) ?? -1;
+      resolveRangeUpperScale(a.scaleFrom, a.scaleTo ?? a.maxScale ?? a.scale) ?? -1;
     if (s > max) max = s;
   }
   const eqMax = concreteScaleValue(data?.earthquake?.maxScale) ?? -1;
@@ -1613,15 +1647,14 @@ export function normalizeWolfxEEW(w: Record<string, any> | null | undefined): Qu
   if (!w || typeof w !== "object" || Array.isArray(w) || !w.EventID) return null;
   const rawTitle = String(w.Title || "");
   const isCancel = Boolean(
-    w.isCancel === true ||
-      w.isCancel === 1 ||
-      w.cancelled === true ||
+    parseBooleanLike(w.isCancel) === true ||
+      parseBooleanLike(w.cancelled) === true ||
       rawTitle.includes("取消") ||
       String(w.InfoType || "").includes("取消")
   );
   const isCorrection = Boolean(String(w.InfoType || "").includes("訂正"));
   const infoType: EventInfoType = isCancel ? "cancel" : isCorrection ? "correction" : "normal";
-  const isFinal = Boolean(w.isFinal);
+  const isFinal = parseBooleanLike(w.isFinal) === true;
   const serial = w.Serial ?? "";
   const maxScale = concreteScaleValue(w.MaxIntensity);
   const lat = n(w.Latitude);
@@ -1637,7 +1670,7 @@ export function normalizeWolfxEEW(w: Record<string, any> | null | undefined): Qu
   const dep = rawDep !== null && rawDep >= 0 ? rawDep : null;
   const isTest = isTestOrTrainingTelegram(w);
   const isAssumption = Boolean(
-    w.isAssumption ||
+    parseBooleanLike(w.isAssumption) === true ||
       rawTitle.includes("仮定") ||
       String(w.Hypocenter || "").includes("仮定") ||
       (mag !== null && mag <= 1.0 && maxScale !== null && maxScale >= 30)
@@ -1652,8 +1685,8 @@ export function normalizeWolfxEEW(w: Record<string, any> | null | undefined): Qu
   const eewClass = classifyEewAnnouncementCore({
     isCancelled: isCancel,
     detectedStations,
-    hasWarnFlag: Boolean(w.isWarn === true || rawTitle.includes("警報")),
-    explicitIsWarn: w.isWarn !== undefined ? Boolean(w.isWarn) : null,
+    hasWarnFlag: Boolean(parseBooleanLike(w.isWarn) === true || rawTitle.includes("警報")),
+    explicitIsWarn: w.isWarn !== undefined ? parseBooleanLike(w.isWarn) : null,
     explicitForecastTitle: rawTitle.includes("予報"),
     maxScale,
     magnitude: effectiveMag,
@@ -1977,8 +2010,8 @@ export function ingestEewEntry(
   const time = data.time || data.issue?.time || formatJstDateTime(Date.now());
   const announcedMs = metadata.announcedAtMs;
   const infoType = metadata.infoType;
-  const isWarn = data.isWarn !== undefined ? Boolean(data.isWarn) : false;
-  const isFinal = Boolean(data.isFinal || data.issue?.isFinal);
+  const isWarn = parseBooleanLike(data.isWarn) === true;
+  const isFinal = parseBooleanLike(data.isFinal) === true || parseBooleanLike(data.issue?.isFinal) === true;
   if (
     PUBLIC_FEATURES.synthesizedEewAreas &&
     isWarn &&
