@@ -1,5 +1,4 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import L from "leaflet";
 import { SOUND_SLOTS } from "../data/pastEvents";
 import type {
   IntensityDisplayMode,
@@ -179,18 +178,10 @@ export const QuakeDrawers = memo(function QuakeDrawers({
     if (userLoc.query && !addressInput) setAddressInput(userLoc.query);
   }, [userLoc.query]);
 
-  useEffect(() => {
-    [
-      settingsRef.current,
-      attributionRef.current,
-      historySearchRef.current,
-    ].forEach((el) => {
-      if (el) {
-        L.DomEvent.disableClickPropagation(el);
-        L.DomEvent.disableScrollPropagation(el);
-      }
-    });
-  }, [openDrawer]);
+  // MapLibre移行メモ: ドロワーは地図コンテナの兄弟要素で上に重なっているため、
+  // クリックが地図へ伝播することはない。ここでclick等の伝播を止めると
+  // Reactのルート委譲（#rootで受ける合成イベント）まで遮断され、
+  // ドロワー内のボタン類が全て反応しなくなるため、伝播停止は行わない。
 
   useEffect(() => {
     if (!openDrawer) return;
@@ -689,10 +680,10 @@ export const QuakeDrawers = memo(function QuakeDrawers({
           <div className="attribution-item">
             <strong>地図描画エンジン</strong>
             <p>
-              <a href="https://leafletjs.com/" target="_blank" rel="noopener noreferrer">
-                Leaflet
+              <a href="https://maplibre.org/" target="_blank" rel="noopener noreferrer">
+                MapLibre GL
               </a>{" "}
-              — © Vladimir Agafonkin / Leaflet contributors（ライセンス: BSD 2-Clause License）
+              — © MapLibre contributors（ライセンス: BSD 3-Clause License）
             </p>
           </div>
 

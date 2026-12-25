@@ -1,5 +1,4 @@
 @import "tailwindcss" source("../src");
-@import "leaflet/dist/leaflet.css";
 
 * {
   box-sizing: border-box;
@@ -33,19 +32,28 @@ body,
   z-index: 1;
 }
 
-.leaflet-container {
-  background: transparent;
+/* MapLibre GL: 海グラデーション（コンテナ背景）を透かすためキャンバスは透明のまま。
+   maplibre-gl.css は unlayered で Tailwind に勝つためサイズを明示する */
+#earthquakeMap.maplibregl-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, #5ba5df 0%, #2a68b2 42%, #133e7d 76%, #0b2657 100%);
   font-family: inherit;
 }
 
-.leaflet-pane,
-.leaflet-marker-icon,
-.leaflet-zoom-animated {
-  will-change: transform;
+.maplibregl-canvas {
+  outline: none;
 }
 
-.leaflet-control-attribution {
+.maplibregl-ctrl-attrib {
   display: none !important;
+}
+
+.maplibregl-popup-content {
+  padding: 10px 12px;
+  border-radius: 8px;
 }
 
 /* EEW / 通常情報 左上タグ＆カード */
@@ -1147,12 +1155,6 @@ body,
   background: transparent !important;
   border: 0 !important;
   pointer-events: none !important;
-}
-
-/* Leaflet のズームアニメーション用 transform transition が震源×に効くと、
-   flyTo 中に位置更新が遅れて旧位置の残像と二重に見えるため無効化する */
-.leaflet-zoom-anim .epicenter-icon.leaflet-zoom-animated {
-  transition: none !important;
 }
 
 .epicenter-icon span {
@@ -2790,14 +2792,14 @@ canvas[data-role="station-canvas"] {
 }
 
 /* 地図ポップアップ・ホバーツールチップ */
-[data-theme="dark"] .leaflet-popup-content-wrapper {
+[data-theme="dark"] .maplibregl-popup-content {
   background: rgba(10, 15, 26, 0.96);
   color: #f2f5fa;
   border: 1px solid #2d3a52;
   box-shadow: 0 3px 14px rgba(0, 0, 0, 0.85);
 }
 
-[data-theme="dark"] .leaflet-popup-tip {
+[data-theme="dark"] .maplibregl-popup-tip {
   background: #0b101d;
 }
 
@@ -3120,14 +3122,14 @@ canvas[data-role="station-canvas"] {
 }
 
 /* 地図ポップアップ・ホバーツールチップ */
-[data-theme="slate"] .leaflet-popup-content-wrapper {
+[data-theme="slate"] .maplibregl-popup-content {
   background: rgba(36, 49, 66, 0.95);
   color: #f4f6f8;
   border: 1px solid #7d8fa4;
   box-shadow: 0 3px 12px rgba(18, 28, 40, 0.55);
 }
 
-[data-theme="slate"] .leaflet-popup-tip {
+[data-theme="slate"] .maplibregl-popup-tip {
   background: #243142;
 }
 
