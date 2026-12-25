@@ -1,21 +1,31 @@
 // 配布版の初期表示・全国表示フレーミング。
-// 大きい画面では従来の中心・ズームをそのまま使い、
-// 低い画面・狭い画面で北海道北部や九州が切れる場合だけ、
-// 日本全体（本州〜北海道・九州）が下部ドックの上に収まるよう
-// ズームと中心を計算する。色・デザイン・計算（地震）には触れない。
+// 日本全体（北海道北部〜沖縄・八重山）が、画面サイズによらず
+// 切れずに下部ドックの上へ収まるようズームと中心を計算する。
+// 大きい画面では従来のズーム上限（初期表示 5.4 / 全国表示 5.1）を保ち、
+// 色・デザイン・計算（地震）には触れない。
 
 export const JAPAN_BOUNDS = {
-  north: 45.6,
-  south: 30.8,
-  west: 129.0,
-  east: 146.0,
+  north: 45.6, // 北海道北部
+  south: 24.0, // 沖縄・八重山南部
+  west: 122.9, // 与那国島
+  east: 146.0, // 北海道東部
 } as const;
+
+// 横向きスマホ等で日本全体を収めるための下限（Leaflet基準ズーム）。
+export const MIN_FRAMING_ZOOM = 3.4;
 
 export interface JapanFraming {
   centerLat: number;
   centerLon: number;
   zoom: number;
   fitted: boolean;
+  bottomReserve: number;
+}
+
+export interface JapanFramingOptions {
+  // iPad等のタッチ端末。iPadOS Dock分だけ下部ドックが上へ逃げるため、
+  // その分を確保量へ足す（index.css の pointer: coarse 向け調整と対応）。
+  coarsePointer?: boolean;
 }
 
 function mercatorY(latDeg: number): number {
@@ -25,6 +35,28 @@ function mercatorY(latDeg: number): number {
 
 function latFromMercatorY(y: number): number {
   return (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI;
+}
+
+/**
+ * 下部ドックに隠れないための確保量(px)。index.css のドック配置と対応させる。
+ * - スマホ縦（〜768px）: 履歴2件の縦積み＋ボタン群で約330px
+ * - 横向きで低い画面: ドックが折り返して約140〜170px
+ * - iPad等のタッチ端末: ドック104px＋iPadOS Dock回避92px
+ * - PC: ドック約108px
+ */
+export function bottomReserveFor(
+  width: number,
+  height: number,
+  coarsePointer = false,
+): number {
+  if (height <= 500) {
+    return width <= 768
+      ? Math.min(268, height * 0.62)
+      : Math.min(168, height * 0.45);
+  }
+  if (width <= 768) return Math.min(348, height * 0.5);
+  if (width <= 820) return coarsePointer ? 232 : 168;
+  return coarsePointer ? 208 : 150;
 }
 
 /**
@@ -38,13 +70,16 @@ export function japanFraming(
   height: number,
   capZoom: number,
   defaultCenterLat: number,
+  options: JapanFramingOptions = {},
 ): JapanFraming {
-  const centerLon = (JAPAN_BOUNDS.west + JAPAN_BOUNDS.east) / 2; // 137.5
+  const centerLon = (JAPAN_BOUNDS.west + JAPAN_BOUNDS.east) / 2; // 134.45
+  const bottomReserve = bottomReserveFor(width, height, options.coarsePointer);
   const fallback: JapanFraming = {
     centerLat: defaultCenterLat,
     centerLon,
     zoom: capZoom,
     fitted: false,
+    bottomReserve,
   };
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 200 || height < 200) {
     return fallback;
@@ -52,8 +87,6 @@ export function japanFraming(
 
   const sidePad = 12;
   const topPad = 12;
-  // 下部情報バー／ドックに隠れないための確保量。狭い画面ほど相対的に高くなる。
-  const bottomReserve = Math.min(width <= 768 ? 200 : 150, height * 0.3);
 
   const scaleAtCap = 256 * Math.pow(2, capZoom);
   const northY = height / 2 + (mercatorY(JAPAN_BOUNDS.north) - mercatorY(defaultCenterLat)) * scaleAtCap;
@@ -75,7 +108,10 @@ export function japanFraming(
   const zoomX = Math.log2(Math.max(1, width - sidePad * 2) / (256 * dxFrac));
   const zoomY = Math.log2(Math.max(1, height - topPad - bottomReserve) / (256 * dyFrac));
   // zoomSnap 0.1 に合わせ、切れないよう切り捨てる。
-  const zoom = Math.max(4.0, Math.floor(Math.min(capZoom, zoomX, zoomY) * 10) / 10);
+  const zoom = Math.max(
+    MIN_FRAMING_ZOOM,
+    Math.floor(Math.min(capZoom, zoomX, zoomY) * 10) / 10,
+  );
   const scale = 256 * Math.pow(2, zoom);
   const boundsCenterY = (mercatorY(JAPAN_BOUNDS.north) + mercatorY(JAPAN_BOUNDS.south)) / 2;
   const centerY = boundsCenterY + (bottomReserve - topPad) / (2 * scale);
@@ -85,5 +121,6 @@ export function japanFraming(
     centerLon,
     zoom,
     fitted: true,
+    bottomReserve,
   };
 }

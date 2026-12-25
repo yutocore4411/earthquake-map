@@ -6,7 +6,7 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { feature as topoFeature } from "topojson-client";
 type Topology = any;
 import { zoomReadoutStore, arrivalTickStore } from "../utils/uiStores";
-import { japanFraming } from "../utils/mapFraming";
+import { japanFraming, MIN_FRAMING_ZOOM } from "../utils/mapFraming";
 import { syncedNowMs } from "../utils/clockSync";
 import { PUBLIC_FEATURES } from "../publicMode";
 import {
@@ -60,7 +60,7 @@ type ArcCoord = number[];
 // 描画エンジンだけを GPU 描画に置き換えてドラッグ・ズームを滑らかにする。
 // ズーム値は内部では Leaflet 基準（世界幅256px）で扱い、MapLibre へ渡す際に
 // -1 換算する（MapLibre は世界幅512px基準）。
-const MIN_MAP_ZOOM = 4; // Leaflet基準
+const MIN_MAP_ZOOM = MIN_FRAMING_ZOOM; // Leaflet基準（横向きスマホで日本全体を収めるため）
 const MAX_MAP_ZOOM = 11;
 const FLY_DURATION_MS = 700;
 const mlZoom = (leafletZoom: number) => Math.max(MIN_MAP_ZOOM, Math.min(MAX_MAP_ZOOM, leafletZoom)) - 1;
@@ -779,6 +779,15 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
   const onUserInteractRef = useRef(onUserInteract);
   const lastArrivalUiAtRef = useRef(0);
   const programmaticUntilRef = useRef(0);
+  // 初期表示・全国表示のフレーミング中だけ保持する。回転・リサイズ時に
+  // ユーザーが動かしていなければ新しい画面サイズへ再フィットするために使う。
+  const framingViewRef = useRef<{
+    centerLat: number;
+    centerLon: number;
+    zoom: number;
+    capZoom: number;
+    defaultCenterLat: number;
+  } | null>(null);
   const lastEewOptimizeSpanKmRef = useRef<number | null>(null);
   const newlyAddedPromptCoordsRef = useRef<Array<{ lat: number; lng: number }>>([]);
   const promptTargetViewRef = useRef<{ centerLat: number; centerLng: number; zoom: number } | null>(null);
@@ -800,6 +809,10 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
   const markProgrammatic = (ms = 950) => {
     programmaticUntilRef.current = Date.now() + ms;
   };
+
+  const coarsePointer = () =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(pointer: coarse)").matches;
 
   const setSourceData = (id: string, data: GeoJSON.FeatureCollection) => {
     const map = mapRef.current;
@@ -1003,6 +1016,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
   const easeToLeaflet = (lat: number, lon: number, zoom: number, durationMs: number) => {
     const map = mapRef.current;
     if (!map) return;
+    framingViewRef.current = null;
     map.easeTo({
       center: [lon, lat],
       zoom: mlZoom(zoom),
@@ -1019,6 +1033,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
   ) => {
     const map = mapRef.current;
     if (!map) return;
+    framingViewRef.current = null;
     map.fitBounds(
       [
         [bounds.west, bounds.south],
@@ -1048,6 +1063,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
       const map = mapRef.current;
       if (!map || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
       cancelAnimations();
+      framingViewRef.current = null;
       markProgrammatic(animate ? 350 : 150);
       if (animate) map.easeTo({ center: [lon, lat], zoom: mlZoom(zoom), duration: 250, essential: true });
       else map.jumpTo({ center: [lon, lat], zoom: mlZoom(zoom) });
@@ -1058,7 +1074,16 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
       if (!map) return;
       cancelAnimations();
       const el = map.getContainer();
-      const framing = japanFraming(el.clientWidth, el.clientHeight, 5.1, 36.5);
+      const framing = japanFraming(el.clientWidth, el.clientHeight, 5.1, 36.5, {
+        coarsePointer: coarsePointer(),
+      });
+      framingViewRef.current = {
+        centerLat: framing.centerLat,
+        centerLon: framing.centerLon,
+        zoom: framing.zoom,
+        capZoom: 5.1,
+        defaultCenterLat: 36.5,
+      };
       markProgrammatic(350);
       map.easeTo({ center: [framing.centerLon, framing.centerLat], zoom: mlZoom(framing.zoom), duration: 250, essential: true });
     },
@@ -1067,6 +1092,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
       onUserInteractRef.current?.();
       if (!map) return;
       cancelAnimations();
+      framingViewRef.current = null;
       markProgrammatic(350);
       map.zoomTo(Math.min(mlZoom(MAX_MAP_ZOOM), map.getZoom() + 0.5), { duration: 250 });
     },
@@ -1075,6 +1101,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
       onUserInteractRef.current?.();
       if (!map) return;
       cancelAnimations();
+      framingViewRef.current = null;
       markProgrammatic(350);
       map.zoomTo(Math.max(mlZoom(MIN_MAP_ZOOM), map.getZoom() - 0.5), { duration: 250 });
     },
@@ -1667,7 +1694,20 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     ensureWorker();
-    const framing = japanFraming(containerRef.current.clientWidth, containerRef.current.clientHeight, 5.4, 36.2);
+    const framing = japanFraming(
+      containerRef.current.clientWidth,
+      containerRef.current.clientHeight,
+      5.4,
+      36.2,
+      { coarsePointer: coarsePointer() },
+    );
+    framingViewRef.current = {
+      centerLat: framing.centerLat,
+      centerLon: framing.centerLon,
+      zoom: framing.zoom,
+      capZoom: 5.4,
+      defaultCenterLat: 36.2,
+    };
     const styles = resolveMapLayerThemeStyles(uiThemeRef.current, false);
     const map = new maplibregl.Map({
       container: containerRef.current,
@@ -1745,6 +1785,7 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
 
     const triggerUserInteract = () => {
       if (Date.now() < programmaticUntilRef.current) return;
+      framingViewRef.current = null;
       isFlyingRef.current = false;
       promptTargetViewRef.current = null;
       onUserInteractRef.current?.();
@@ -1759,6 +1800,47 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
     const onTouch = () => triggerUserInteract();
     el.addEventListener("wheel", onWheel, { passive: true });
     el.addEventListener("touchstart", onTouch, { passive: true });
+    // 回転・リサイズ時、初期表示・全国表示のままなら新しい画面へ再フィットする。
+    // ユーザーが地図を動かした後（framingViewRef が null）は触らない。
+    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+    const onResize = () => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const view = framingViewRef.current;
+        if (!view || disposed) return;
+        const cur = map.getCenter();
+        if (
+          Math.abs(cur.lat - view.centerLat) > 0.05 ||
+          Math.abs(cur.lng - view.centerLon) > 0.05 ||
+          Math.abs(leafletZoomOf(map) - view.zoom) > 0.05
+        ) {
+          return;
+        }
+        const next = japanFraming(
+          el.clientWidth,
+          el.clientHeight,
+          view.capZoom,
+          view.defaultCenterLat,
+          { coarsePointer: coarsePointer() },
+        );
+        framingViewRef.current = {
+          centerLat: next.centerLat,
+          centerLon: next.centerLon,
+          zoom: next.zoom,
+          capZoom: view.capZoom,
+          defaultCenterLat: view.defaultCenterLat,
+        };
+        markProgrammatic(350);
+        map.easeTo({
+          center: [next.centerLon, next.centerLat],
+          zoom: mlZoom(next.zoom),
+          duration: 250,
+          essential: true,
+        });
+      }, 200);
+    };
+    window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize);
     map.on("moveend", () => {
       isFlyingRef.current = false;
       syncPromptSource();
@@ -1988,6 +2070,9 @@ export const QuakeMapView = memo(forwardRef<QuakeMapHandle, QuakeMapViewProps>(f
       if (rafId) cancelAnimationFrame(rafId);
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("touchstart", onTouch);
+      if (resizeTimer) clearTimeout(resizeTimer);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
       closePopup();
       closeHover();
       epicenterMarkerRef.current?.remove();
