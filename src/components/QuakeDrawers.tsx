@@ -1,5 +1,4 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import L from "leaflet";
 import { SOUND_SLOTS } from "../data/pastEvents";
 import type {
   IntensityDisplayMode,
@@ -186,8 +185,10 @@ export const QuakeDrawers = memo(function QuakeDrawers({
       historySearchRef.current,
     ].forEach((el) => {
       if (el) {
-        L.DomEvent.disableClickPropagation(el);
-        L.DomEvent.disableScrollPropagation(el);
+        const stop = (e: Event) => e.stopPropagation();
+        for (const ev of ["click", "dblclick", "mousedown", "touchstart", "wheel"] as const) {
+          el.addEventListener(ev, stop);
+        }
       }
     });
   }, [openDrawer]);
@@ -689,10 +690,10 @@ export const QuakeDrawers = memo(function QuakeDrawers({
           <div className="attribution-item">
             <strong>地図描画エンジン</strong>
             <p>
-              <a href="https://leafletjs.com/" target="_blank" rel="noopener noreferrer">
-                Leaflet
+              <a href="https://maplibre.org/" target="_blank" rel="noopener noreferrer">
+                MapLibre GL
               </a>{" "}
-              — © Vladimir Agafonkin / Leaflet contributors（ライセンス: BSD 2-Clause License）
+              — © MapLibre contributors（ライセンス: BSD 3-Clause License）
             </p>
           </div>
 

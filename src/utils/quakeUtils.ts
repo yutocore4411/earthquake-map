@@ -1,4 +1,3 @@
-import L from "leaflet";
 import { lookupJma2001Radius, lookupJma2001Times, lookupJma2001WaveFront } from "../data/jma2001";
 import {
   JMA_AREA_BY_CODE,
@@ -1242,14 +1241,21 @@ export function computeFeatureCentroid(feat: GeoJSON.Feature): { lat: number; ln
   return chosen;
 }
 
+export interface PlainLatLngBounds {
+  south: number;
+  west: number;
+  north: number;
+  east: number;
+}
+
 export function resolvePointPosition(
   point: QuakePoint,
   index: number,
   registry: StationRegistry,
   features: GeoJSON.Feature[],
-  prefBoundsCache: Map<string, L.LatLngBounds>,
+  prefBoundsCache: Map<string, PlainLatLngBounds>,
   prefPointCache: Map<string, { lat: number; lng: number }>,
-  featureLayers: Map<string, L.Layer[]>
+  featureLayers: Map<string, Array<{ getBounds?: () => { getCenter?: () => { lat: number; lng: number } } }>>
 ): { lat: number; lon: number; precision: "exact" | "area" | "fallback" } | null {
   const lat = n(point.latitude ?? point.lat);
   const lon = n(point.longitude ?? point.lon ?? point.lng);
@@ -1386,11 +1392,11 @@ export function resolvePointPosition(
       if (!prefBoundsCache.has(cacheAreaKey)) {
         const fb = computeFeatureBounds(feat);
         if (fb) {
-          prefBoundsCache.set(cacheAreaKey, L.latLngBounds([fb.s, fb.w], [fb.n, fb.e]));
+          prefBoundsCache.set(cacheAreaKey, { south: fb.s, west: fb.w, north: fb.n, east: fb.e });
         }
       }
       const bounds = prefBoundsCache.get(cacheAreaKey);
-      if (bounds?.isValid()) {
+      if (bounds && bounds.north >= bounds.south && bounds.east >= bounds.west) {
         const anchorKey = cacheAreaKey + "|" + norm(cityNameOf(addr) || addr);
         let anchor = prefPointCache.get(anchorKey);
         if (!anchor) {
@@ -1400,16 +1406,15 @@ export function resolvePointPosition(
             return seed / 4294967296;
           };
           for (let i = 0; i < 60; i++) {
-            const cLat = bounds.getSouth() + next() * (bounds.getNorth() - bounds.getSouth());
-            const cLng = bounds.getWest() + next() * (bounds.getEast() - bounds.getWest());
+            const cLat = bounds.south + next() * (bounds.north - bounds.south);
+            const cLng = bounds.west + next() * (bounds.east - bounds.west);
             if (pointInFeature(feat, cLng, cLat)) {
               anchor = { lat: cLat, lng: cLng };
               break;
             }
           }
           if (!anchor) {
-            const c = bounds.getCenter();
-            anchor = { lat: c.lat, lng: c.lng };
+            anchor = { lat: (bounds.south + bounds.north) / 2, lng: (bounds.west + bounds.east) / 2 };
           }
           if (prefPointCache.size >= 500) {
             const oldestKey = prefPointCache.keys().next().value;
@@ -1424,14 +1429,14 @@ export function resolvePointPosition(
 
   // Final fallback via featureLayers
   if (inferredAreaCode && featureLayers.has(inferredAreaCode)) {
-    const firstLayer = featureLayers.get(inferredAreaCode)?.[0] as L.Polygon | undefined;
+    const firstLayer = featureLayers.get(inferredAreaCode)?.[0];
     const c = firstLayer?.getBounds?.()?.getCenter?.();
     if (c) return { lat: c.lat, lon: c.lng, precision: "fallback" };
   }
   const prefNorm = norm(pref);
   for (const [k, layers] of featureLayers) {
     if (prefNorm && (k.includes(prefNorm) || prefNorm.includes(k))) {
-      const firstLayer = layers[0] as L.Polygon | undefined;
+      const firstLayer = layers[0];
       const c = firstLayer?.getBounds?.()?.getCenter?.();
       if (c) return { lat: c.lat, lon: c.lng, precision: "fallback" };
     }

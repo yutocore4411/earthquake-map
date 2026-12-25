@@ -1,6 +1,5 @@
 declare const __APP_VERSION__: string;
 import { Fragment, memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import L from "leaflet";
 import type { EewEntry, EewGroup, PastEvent, QuakeEvent } from "../types/quake";
 import {
   areConfirmedSiblingReports,
@@ -142,9 +141,14 @@ export const QuakeBottomDock = memo(function QuakeBottomDock({
   const [estimatedTopDate, setEstimatedTopDate] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!dockRef.current) return;
-    L.DomEvent.disableClickPropagation(dockRef.current);
-    L.DomEvent.disableScrollPropagation(dockRef.current);
+    const el = dockRef.current;
+    if (!el) return;
+    const stop = (e: Event) => e.stopPropagation();
+    const events = ["click", "dblclick", "mousedown", "touchstart", "wheel"] as const;
+    for (const ev of events) el.addEventListener(ev, stop);
+    return () => {
+      for (const ev of events) el.removeEventListener(ev, stop);
+    };
   }, []);
 
   const historyIndexById = useMemo(() => {
@@ -796,7 +800,7 @@ export const QuakeBottomDock = memo(function QuakeBottomDock({
             className={`qm-attribution-btn${attributionOpen ? " is-active" : ""}`}
             aria-expanded={attributionOpen}
             data-geo-source={geoSourceKind}
-            title="地図データ：気象庁，Natural Earth・P2P・Wolfx・Leaflet の出典とライセンス詳細を表示"
+            title="地図データ：気象庁，Natural Earth・P2P・Wolfx・MapLibre の出典とライセンス詳細を表示"
             onClick={onToggleAttributionDrawer}
           >
             地図：気象庁，Natural Earth／地震情報：気象庁発表（P2P地震情報・Wolfx経由）
