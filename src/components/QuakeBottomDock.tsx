@@ -140,16 +140,10 @@ export const QuakeBottomDock = memo(function QuakeBottomDock({
   const [confirmedTopDate, setConfirmedTopDate] = useState<string | null>(null);
   const [estimatedTopDate, setEstimatedTopDate] = useState<string | null>(null);
 
-  useEffect(() => {
-    const el = dockRef.current;
-    if (!el) return;
-    const stop = (e: Event) => e.stopPropagation();
-    const events = ["click", "dblclick", "mousedown", "touchstart", "wheel"] as const;
-    for (const ev of events) el.addEventListener(ev, stop);
-    return () => {
-      for (const ev of events) el.removeEventListener(ev, stop);
-    };
-  }, []);
+  // MapLibre移行メモ: ドックは地図コンテナの兄弟要素で上に重なっているため、
+  // クリックが地図へ伝播することはない。ここでclick等の伝播を止めると
+  // Reactのルート委譲（#rootで受ける合成イベント）まで遮断され、
+  // 履歴・ボタン類が全て反応しなくなるため、伝播停止は行わない。
 
   const historyIndexById = useMemo(() => {
     const map = new Map<string, number>();

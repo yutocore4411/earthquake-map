@@ -178,20 +178,10 @@ export const QuakeDrawers = memo(function QuakeDrawers({
     if (userLoc.query && !addressInput) setAddressInput(userLoc.query);
   }, [userLoc.query]);
 
-  useEffect(() => {
-    [
-      settingsRef.current,
-      attributionRef.current,
-      historySearchRef.current,
-    ].forEach((el) => {
-      if (el) {
-        const stop = (e: Event) => e.stopPropagation();
-        for (const ev of ["click", "dblclick", "mousedown", "touchstart", "wheel"] as const) {
-          el.addEventListener(ev, stop);
-        }
-      }
-    });
-  }, [openDrawer]);
+  // MapLibre移行メモ: ドロワーは地図コンテナの兄弟要素で上に重なっているため、
+  // クリックが地図へ伝播することはない。ここでclick等の伝播を止めると
+  // Reactのルート委譲（#rootで受ける合成イベント）まで遮断され、
+  // ドロワー内のボタン類が全て反応しなくなるため、伝播停止は行わない。
 
   useEffect(() => {
     if (!openDrawer) return;
