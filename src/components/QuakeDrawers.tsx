@@ -552,6 +552,7 @@ export const QuakeDrawers = memo(function QuakeDrawers({
           </details>
           <div className="sound-note">
             ※設定した音声ファイルはブラウザ内に保存されます。テスト再生は「大阪再生」や「▶」で試聴できます。
+            未設定時の読み上げは、ブラウザで使える自然な日本語音声（Natural系・Google日本語など）を自動で優先します。
           </div>
         </div>
 

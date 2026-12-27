@@ -672,6 +672,7 @@ interface QueuedSpeechItem {
   text: string;
   volume: number;
   rate: number;
+  supersedeKey?: string;
   isTsunami?: boolean;
   hasTsunamiFollowup?: boolean;
   onStart?: () => void;
@@ -707,6 +708,70 @@ function getUtteranceConstructor(): (new (text?: string) => SpeechSynthesisUtter
       SpeechSynthesisUtterance?: new (text?: string) => SpeechSynthesisUtterance;
     };
     return g.SpeechSynthesisUtterance ?? g.window?.SpeechSynthesisUtterance ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export interface SpeechVoiceLike {
+  name: string;
+  lang: string;
+  localService?: boolean;
+  default?: boolean;
+}
+
+/**
+ * 読み上げは自然な音声を優先する。ブラウザ既定の日本語音声は機械的で
+ * 聞き取りにくいことがあるため、利用可能な音声から
+ * Edge の Natural 系、Chrome の Google 日本語、Apple の高品質音声などを
+ * 名前と種別で採点して選ぶ。日本語音声が無ければ null（既定に任せる）。
+ */
+export function pickNaturalJapaneseVoice<T extends SpeechVoiceLike>(
+  voices: readonly T[] | null | undefined
+): T | null {
+  if (!voices || voices.length === 0) return null;
+  let best: T | null = null;
+  let bestScore = -Infinity;
+  for (const voice of voices) {
+    const lang = String(voice.lang || "").toLowerCase().replace("_", "-");
+    if (!lang.startsWith("ja")) continue;
+    const name = String(voice.name || "");
+    const lower = name.toLowerCase();
+    let score = 0;
+    if (lang === "ja-jp") score += 10;
+    // 自然なニューラル音声の明示（Edge: "Microsoft Nanami Online (Natural)" 等）
+    if (lower.includes("natural")) score += 100;
+    if (lower.includes("neural")) score += 90;
+    if (lower.includes("premium") || lower.includes("enhanced")) score += 60;
+    if (lower.includes("online")) score += 40;
+    // 実績のある自然な日本語音声
+    if (lower.includes("nanami")) score += 50;
+    if (lower.includes("keita")) score += 45;
+    if (lower.includes("google") && (name.includes("日本語") || lower.includes("japanese"))) score += 55;
+    if (lower.includes("kyoko")) score += 35;
+    if (lower.includes("otoya")) score += 35;
+    if (lower.includes("sayaka")) score += 20;
+    if (lower.includes("haruka")) score += 15;
+    if (lower.includes("ichiro")) score += 10;
+    // オンライン音声は一般にローカルの旧来音声より自然。ただし名前の
+    // 手がかりが無いオンライン音声を高品質ローカルより優先しすぎない。
+    if (voice.localService === false) score += 25;
+    if (voice.default) score += 1;
+    // 明らかに機械的な音声は避ける
+    if (lower.includes("espeak") || lower.includes("compact") || lower.includes("eloquence")) score -= 80;
+    if (score > bestScore) {
+      bestScore = score;
+      best = voice;
+    }
+  }
+  return best;
+}
+
+function currentNaturalJapaneseVoice(): SpeechSynthesisVoice | null {
+  try {
+    const synth = getSpeechSynthesisApi();
+    if (!synth || typeof synth.getVoices !== "function") return null;
+    return pickNaturalJapaneseVoice(synth.getVoices());
   } catch {
     return null;
   }
@@ -799,6 +864,15 @@ function pumpSpeechQueue(): void {
     utterance.lang = "ja-JP";
     utterance.volume = next.volume;
     utterance.rate = next.rate;
+    utterance.pitch = 1;
+    const naturalVoice = currentNaturalJapaneseVoice();
+    if (naturalVoice) {
+      try {
+        utterance.voice = naturalVoice;
+      } catch {
+        // 音声の割り当てに失敗しても既定音声で読み上げる
+      }
+    }
 
     speechActive = true;
     activeUtterance = utterance;
@@ -880,6 +954,8 @@ export function speakText(
   options?: {
     interrupt?: boolean;
     rate?: number;
+    /** 同じキーの未読（キュー内）の古い報を最新報で置き換える。再生中は文の区切りまで待つ。 */
+    supersedeKey?: string;
     isTsunami?: boolean;
     hasTsunamiFollowup?: boolean;
     onStart?: () => void;
@@ -911,6 +987,21 @@ export function speakText(
       Date.now() - lastCompletedSpeechAt < 1200
     ) {
       return false;
+    }
+  }
+
+  if (options?.supersedeKey) {
+    for (let i = speechQueue.length - 1; i >= 0; i -= 1) {
+      const stale = speechQueue[i];
+      if (stale.supersedeKey !== options.supersedeKey || stale.isTsunami) continue;
+      speechQueue.splice(i, 1);
+      if (stale.hasTsunamiFollowup && stale.onComplete) {
+        try {
+          stale.onComplete();
+        } catch {
+          // ignore
+        }
+      }
     }
   }
 
@@ -954,6 +1045,7 @@ export function speakText(
     text: trimmed,
     volume: Math.max(0, Math.min(1, prefs.volume)),
     rate: safeRate,
+    supersedeKey: options?.supersedeKey,
     isTsunami: options?.isTsunami,
     hasTsunamiFollowup: options?.hasTsunamiFollowup,
     onStart: options?.onStart,
@@ -1121,6 +1213,7 @@ export function playScalePromptNotification(params: {
         const scaleTts = `最大震度${scName.replace("震度", "")}の地震が発表されました`;
         const queued = speakText(scaleTts, prefs, forceTest, {
           rate: speechRate,
+          supersedeKey: "scalePrompt",
           hasTsunamiFollowup: canScheduleTsunami,
           onComplete: canScheduleTsunami ? () => scheduleTsunamiFollowup(650) : undefined,
         });
@@ -1213,6 +1306,7 @@ export function playDetailedNotification(params: {
       Boolean(defaultTtsText) &&
       speakText(defaultTtsText!, prefs, forceTest, {
         rate: speechRate,
+        supersedeKey: slotKey,
         hasTsunamiFollowup: canScheduleTsunami,
         onComplete: canScheduleTsunami
           ? () => soundCtrl.scheduleFollowup(650, playTsunamiNow, { isTsunami: true })

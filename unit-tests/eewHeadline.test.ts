@@ -44,7 +44,7 @@ test("不正な報数・時刻は断定しない", () => {
 });
 
 test("更新履歴は新しい版が先頭で、項目が空でない", () => {
-  assert.equal(APP_CHANGELOG[0].version, "2.0.2.49");
+  assert.equal(APP_CHANGELOG[0].version, "2.0.2.50");
   for (const entry of APP_CHANGELOG) {
     assert.match(entry.version, /^\d+\.\d+\.\d+\.\d+$/);
     assert.ok(entry.items.length > 0);
