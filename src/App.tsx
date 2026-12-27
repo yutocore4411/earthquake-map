@@ -1269,7 +1269,15 @@ export default function App() {
           id: eewData.id,
           time: eewData.time,
           test: true,
-          issue: { type: "EEW", time: eewData.issue?.time },
+          isWarn: eewData.isWarn,
+          isFinal: eewData.isFinal ?? eewData.issue?.isFinal,
+          cancelled: true,
+          issue: {
+            type: "EEW",
+            time: eewData.issue?.time,
+            serial: eewData.serial ?? eewData.issue?.serial ?? eewData.issue?.report,
+            isFinal: eewData.isFinal ?? eewData.issue?.isFinal,
+          },
           earthquake: {
             time: eewData.earthquake?.originTime || eewData.time,
             maxScale: eewMaxScale(eewData),
@@ -1363,6 +1371,7 @@ export default function App() {
         ...(report
           ? {
               isWarn: Boolean(report.warning),
+              isFinal: Boolean(report.isFinal),
               ...(report.detectedStations !== undefined
                 ? {
                     detectedStations: report.detectedStations,
@@ -1371,7 +1380,13 @@ export default function App() {
                 : {}),
             }
           : {}),
-        issue: { type, time, report: report?.serial },
+        issue: {
+          type,
+          time,
+          report: report?.serial,
+          serial: report?.serial,
+          isFinal: report ? Boolean(report.isFinal) : undefined,
+        },
         earthquake: {
           time: event.originTime,
           maxScale: overrides?.maxScale ?? event.maxScale,
@@ -1982,11 +1997,14 @@ export default function App() {
         detectedStations: d.detectedStations ?? null,
         receivedVia: liveEntry.source,
         conflicts: liveEntry.conflicts,
+        isWarn: liveEntry.isWarn,
+        isFinal: liveEntry.isFinal,
         issue: {
           type: "EEW",
           time: liveEntry.time,
           eventId: d.issue?.eventId,
           serial: liveEntry.serial,
+          isFinal: liveEntry.isFinal,
         },
         earthquake: {
           time: eventOrigin,
@@ -2023,11 +2041,14 @@ export default function App() {
           detectedStations: d.detectedStations ?? null,
           receivedVia: liveEntry.source,
           conflicts: liveEntry.conflicts,
+          isWarn: liveEntry.isWarn,
+          isFinal: liveEntry.isFinal,
           issue: {
             type: "EEW",
             time: liveEntry.time,
             eventId: d.issue?.eventId,
             serial: liveEntry.serial,
+            isFinal: liveEntry.isFinal,
           },
           earthquake: {
             time: eventOrigin,
@@ -2392,6 +2413,8 @@ export default function App() {
         isOnePoint: Boolean(d.isOnePoint),
         detectedStations: d.detectedStations ?? null,
         receivedVia: rep.source,
+        isWarn: rep.isWarn,
+        isFinal: rep.isFinal,
         issue: {
           type: "EEW",
           time: d.issue?.time,
@@ -3728,7 +3751,15 @@ export default function App() {
           detectedStations: data.detectedStations ?? null,
           receivedVia: data.receivedVia || entry.source,
           conflicts: entry.conflicts,
-          issue: { type: "EEW", time: entry.time, eventId: data.issue?.eventId, serial: entry.serial },
+          isWarn: entry.isWarn,
+          isFinal: entry.isFinal,
+          issue: {
+            type: "EEW",
+            time: entry.time,
+            eventId: data.issue?.eventId,
+            serial: entry.serial,
+            isFinal: entry.isFinal,
+          },
           earthquake: {
             time: eventOrigin,
             originTime: eventOrigin,
@@ -3786,7 +3817,15 @@ export default function App() {
           detectedStations: data.detectedStations ?? null,
           receivedVia: data.receivedVia || entry.source,
           conflicts: entry.conflicts,
-          issue: { type: "EEW", time: entry.time, eventId: data.issue?.eventId, serial: entry.serial },
+          isWarn: entry.isWarn,
+          isFinal: entry.isFinal,
+          issue: {
+            type: "EEW",
+            time: entry.time,
+            eventId: data.issue?.eventId,
+            serial: entry.serial,
+            isFinal: entry.isFinal,
+          },
           earthquake: {
             time: eventOrigin,
             originTime: eventOrigin,

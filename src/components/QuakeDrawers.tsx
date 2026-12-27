@@ -13,6 +13,7 @@ import { formatJstYmdHm, formatQuakeDepthText, idOf, n, qmShortScale, scaleName 
 import { replayClockStore } from "../utils/uiStores";
 import { PUBLIC_DISTRIBUTION } from "../publicMode";
 import { buildDiagnosticCode } from "../utils/diagnosticCode";
+import { APP_CHANGELOG } from "../utils/changelog";
 
 const ReplayClockDisplay = memo(function ReplayClockDisplay() {
   const replayClock = useSyncExternalStore(replayClockStore.subscribe, replayClockStore.get);
@@ -605,6 +606,18 @@ export const QuakeDrawers = memo(function QuakeDrawers({
             </button>
             {diagnosticCopied && <span className="settings-field-label">コピーしました</span>}
           </div>
+          <div className="settings-section-title">更新履歴</div>
+          {appVersion && <p className="sound-note">現在の版: {appVersion}</p>}
+          <dl className="help-term-list">
+            {APP_CHANGELOG.map((entry) => (
+              <div key={entry.version}>
+                <dt>{entry.version}</dt>
+                {entry.items.map((item) => (
+                  <dd key={item}>・{item}</dd>
+                ))}
+              </div>
+            ))}
+          </dl>
         </div>
 
         {/* 4. DMDATA.JP APIキー設定（静的配布版ではサーバー中継を使わない） */}

@@ -1,6 +1,7 @@
 import { memo, useMemo } from "react";
 import type { QuakeEvent } from "../types/quake";
 import type { AssociatedQuakeDetails } from "../utils/quakeUtils";
+import { buildEewHeadline } from "../utils/eewHeadline";
 import {
   cityNameOf,
   formatEewMaxIntensityText,
@@ -237,6 +238,27 @@ export const QuakeInfoOverlay = memo(function QuakeInfoOverlay({
         >
           {layoutMode !== "detail" ? (
             <div className="eew-card-body">
+              {(() => {
+                const headline = buildEewHeadline({
+                  isWarn: selected?.isWarn,
+                  cancelled: selected?.cancelled,
+                  isFinal: selected?.isFinal ?? selected?.issue?.isFinal,
+                  serial: selected?.serial ?? selected?.issue?.serial ?? selected?.issue?.report,
+                  issueTime: selected?.issue?.time,
+                });
+                return (
+                  <div className="eew-headline">
+                    <div className="eew-headline-kind">
+                      <strong>{headline.kindLabel}</strong>
+                      <span>{headline.reportLabel}</span>
+                    </div>
+                    <div className="eew-headline-meta tabular-nums">
+                      <span>{headline.issueTimeLabel}</span>
+                      <span>{headline.followUpLabel}</span>
+                    </div>
+                  </div>
+                );
+              })()}
               <div className="max-line">
                 <span>最大震度</span>
                 <strong>{formatEewMaxIntensityText(relatedInfo.maxScale ?? eq.maxScale, maxLabel)}</strong>
