@@ -3717,3 +3717,32 @@ canvas[data-role="station-canvas"] {
     bottom: 118px;
   }
 }
+
+.help-term-list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #24384d;
+}
+.help-term-list dt {
+  font-weight: 900;
+  color: #112233;
+}
+.help-term-list dd {
+  margin: 1px 0 0;
+}
+.diagnostic-code {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 6px 0;
+  padding: 6px;
+  border: 1px solid #9db4c8;
+  border-radius: 4px;
+  background: #f4f8fc;
+  color: #112233;
+  font-size: 11px;
+  line-height: 1.45;
+  resize: vertical;
+}

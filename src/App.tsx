@@ -7061,6 +7061,7 @@ export default function App() {
         forceUpdateChecking={forceUpdateChecking}
         forceUpdateStatusText={forceUpdateStatusText}
         onForceUpdate={handleForceUpdate}
+        appVersion={displayAppVersion}
       />
 
       <QuakeBottomDock

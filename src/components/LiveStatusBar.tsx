@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import type { AnomalyIssue, ConnectionHealth } from "../types/quake";
 import { PUBLIC_DISTRIBUTION } from "../publicMode";
 
@@ -12,6 +12,20 @@ export const LiveStatusBar = memo(function LiveStatusBar({
   connHealth,
   activeMonitorIssues,
 }: LiveStatusBarProps) {
+  const [online, setOnline] = useState(
+    () => typeof navigator === "undefined" || navigator.onLine
+  );
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    update();
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
   const dmdataOk =
     PUBLIC_DISTRIBUTION ||
     !connHealth.dmdataConfigured ||
@@ -30,7 +44,7 @@ export const LiveStatusBar = memo(function LiveStatusBar({
     connHealth.stationCount < 1000;
 
   const hasMonitorAlert =
-    !allStreamsHealthy || activeMonitorIssues.length > 0 || isStationLow;
+    !online || !allStreamsHealthy || activeMonitorIssues.length > 0 || isStationLow;
   const monitorAlertSummary = activeMonitorIssues.map((x) => x.message).join(" / ");
 
   // 正常時は何も表示しない（接続異常・観測点不足・警告発生時のみ表示）
@@ -43,6 +57,15 @@ export const LiveStatusBar = memo(function LiveStatusBar({
   return (
     <div className="live-status">
       <i className="live-dot is-warn" />
+      {!online && (
+        <span
+          className="source-status-text"
+          style={{ color: "#ffd166" }}
+          title="通信が切断されています。表示は最後に取得した情報で、新しい発表ではありません"
+        >
+          ⚠ オフライン（表示は最後に取得した情報です）
+        </span>
+      )}
       {isStationLow && (
         <span
           className="source-status-text"

@@ -12,6 +12,7 @@ import type {
 import { formatJstYmdHm, formatQuakeDepthText, idOf, n, qmShortScale, scaleName } from "../utils/quakeUtils";
 import { replayClockStore } from "../utils/uiStores";
 import { PUBLIC_DISTRIBUTION } from "../publicMode";
+import { buildDiagnosticCode } from "../utils/diagnosticCode";
 
 const ReplayClockDisplay = memo(function ReplayClockDisplay() {
   const replayClock = useSyncExternalStore(replayClockStore.subscribe, replayClockStore.get);
@@ -91,6 +92,7 @@ interface QuakeDrawersProps {
   forceUpdateChecking: boolean;
   forceUpdateStatusText: string | null;
   onForceUpdate: () => void;
+  appVersion?: string;
 }
 
 export const QuakeDrawers = memo(function QuakeDrawers({
@@ -166,9 +168,11 @@ export const QuakeDrawers = memo(function QuakeDrawers({
   forceUpdateChecking,
   forceUpdateStatusText,
   onForceUpdate,
+  appVersion,
 }: QuakeDrawersProps) {
   const [addressInput, setAddressInput] = useState(userLoc.query || "");
   const [dmdataInput, setDmdataInput] = useState("");
+  const [diagnosticCopied, setDiagnosticCopied] = useState(false);
   const settingsRef = useRef<HTMLElement | null>(null);
   const attributionRef = useRef<HTMLElement | null>(null);
   const historySearchRef = useRef<HTMLElement | null>(null);
@@ -547,6 +551,59 @@ export const QuakeDrawers = memo(function QuakeDrawers({
           </details>
           <div className="sound-note">
             ※設定した音声ファイルはブラウザ内に保存されます。テスト再生は「大阪再生」や「▶」で試聴できます。
+          </div>
+        </div>
+
+        {/* 用語・表示の見方と、不具合再現用の診断コード */}
+        <div className="settings-section">
+          <div className="settings-section-title">表示の見方・用語</div>
+          <dl className="help-term-list">
+            <div><dt>震度と規模（M）</dt><dd>震度は各地の揺れの強さ、規模（マグニチュード）は地震そのものの大きさです。深い地震では規模が大きくても震度が小さいことがあります。</dd></div>
+            <div><dt>緊急地震速報（予報／警報）</dt><dd>区分は発表内容のまま表示します。続報で内容が変わる場合があります。</dd></div>
+            <div><dt>未発表・調査中</dt><dd>まだ発表されていない項目です。「揺れなかった」「津波の心配がない」という意味ではありません。</dd></div>
+            <div><dt>取り消し</dt><dd>発表が取り消された状態です。取り消し前の表示を現在の情報として扱わないでください。</dd></div>
+            <div><dt>訓練・再生表示</dt><dd>過去地震やテストの再生です。実際の地震情報ではありません。</dd></div>
+          </dl>
+          <div className="settings-section-title">不具合報告用の診断コード</div>
+          <p className="sound-note">
+            版・表示方式・通信状態だけを含み、登録地点・現在地・住所・端末識別子は含みません。自動送信はしません。
+          </p>
+          <textarea
+            className="diagnostic-code"
+            aria-label="診断コード"
+            readOnly
+            rows={8}
+            value={buildDiagnosticCode({
+              appVersion,
+              geoSourceKind,
+              displayMode,
+              uiTheme,
+              online: typeof navigator === "undefined" ? null : navigator.onLine,
+            })}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <div className="settings-drawer-row">
+            <button
+              type="button"
+              onClick={() => {
+                const text = buildDiagnosticCode({
+                  appVersion,
+                  geoSourceKind,
+                  displayMode,
+                  uiTheme,
+                  online: typeof navigator === "undefined" ? null : navigator.onLine,
+                });
+                if (navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(text).then(
+                    () => setDiagnosticCopied(true),
+                    () => setDiagnosticCopied(false)
+                  );
+                }
+              }}
+            >
+              診断コードをコピー
+            </button>
+            {diagnosticCopied && <span className="settings-field-label">コピーしました</span>}
           </div>
         </div>
 
